@@ -252,7 +252,7 @@ func evento(t: String, d: Dictionary) -> void:
 			if not tav.vista_libera: tav.centra()
 			tav.sincronizza(p.batt)
 			aggiorna()
-			await cartello("In guardia!", "Punti Ferita sotto ogni gettone, l'Iniziativa scorre a destra.", null, 0.8)
+			await cartello("In guardia!", "Punti Ferita sotto ogni gettone, l'Iniziativa scorre a destra." if p.batt.terreno == "" else ("Si combatte su una zattera! In acqua nuotano i Krelln; al quinto pezzo rotto la battaglia è persa." if p.batt.terreno == "acqua" else "Le sei posizioni laterali sono solo per i Mech."), null, 0.8)
 		"entra":
 			if in_scena:
 				in_scena = false
@@ -311,6 +311,28 @@ func evento(t: String, d: Dictionary) -> void:
 			Suoni.fai("botto")
 			tav.scoppio(Tavolo3D.punto(d.pos) + Vector3(0, 0.6, 0), Color("ff9a2e"), 40, 4.5)
 			await attesa(0.35)
+		"canto":
+			Suoni.fai("cura", 0.8)
+			numero(d.u, "In pausa" if d.s == 0 else "Sezione %d" % d.s, Color("7de8da"))
+			nota("%s suona «%s». %s" % [d.u.nome, Dati.GEARLOC.stanza.ab[d.n][0], Dati.testo_canto(d.n, d.s)])
+			aggiorna()
+			await attesa(0.6)
+		"relitto":
+			Suoni.fai("carta" if d.get("via", false) else "botto")
+			if not d.get("via", false): tav.scoppio(Tavolo3D.punto(d.pos) + Vector3(0, 0.3, 0), Color("a0713a"), 34, 3.6)
+			tav.sincronizza(p.batt)
+			if d.get("fine", false): await cartello("La zattera affonda!", "Quinto pezzo rotto: la battaglia è persa.", Stile.tex("chip/relitto4.webp"), 1.8)
+			else: await attesa(0.4)
+		"bomba":
+			Suoni.fai("chip", 0.6)
+			tav.sincronizza(p.batt)
+			numeri.append({"p": Tavolo3D.punto(d.pos) + Vector3(0, 1.3, 0), "t": 0.0, "testo": "Tic tac...", "col": Color("ffb347")})
+			await attesa(0.7)
+		"cambia":
+			Suoni.fai("chip")
+			tav.sincronizza(p.batt)
+			aggiorna()
+			await attesa(0.3)
 		"ko":
 			Suoni.fai("ko")
 			numero(d.u, "Via!" if d.get("via", false) else ("KO" if d.u.e else "Sconfitto!"), Color("ffe08a"))
@@ -460,6 +482,7 @@ func _disegna_sopra() -> void:
 		if tav.camera.is_position_behind(q): continue
 		var v = tav.camera.unproject_position(q)
 		var k := clampf(17.5 / tav.dist, 0.7, 1.5)
+		if u.coperto or (u.lato == "x" and u.hpmax <= 0): continue
 		Stile.goccia(c, v + Vector2(1, 2), 17 * k, Color(0, 0, 0, 0.6))
 		Stile.goccia(c, v, 17 * k)
 		var hp = tav._hp(u)
@@ -716,6 +739,9 @@ func scheda_unita(u: Unita) -> void:
 		visto = u.e.i
 		aggiorna()
 		return
+	if u.coperto:
+		nota_volante("Un nemico nella nebbia: non si sa chi sia.")
+		return
 	var s := _schermata()
 	var c := Control.new()
 	c.mouse_filter = MOUSE_FILTER_IGNORE
@@ -731,7 +757,10 @@ func scheda_unita(u: Unita) -> void:
 		var ww := w - 460
 		Stile.scrivi(c, Rect2(x, r.position.y + 30, ww, 46), u.nome, 34, Stile.INCHIOSTRO, "titolo", HORIZONTAL_ALIGNMENT_LEFT, 0.5)
 		var t := "PF %d su %d.   Dadi Attacco %d.   Dadi Difesa %d.   %s." % [u.hp, u.hpmax, p.batt.dadi_att(u) if p.batt and not u.inerte else 0, u.dif, "A distanza" if u.forma == "d" else "In mischia"]
-		if not u.b.is_empty():
+		if u.di_chi: t += "\nLa lupa di Duster: gioca un suo turno dopo aver tirato il proprio dado Iniziativa, e attacca con %d dadi." % u.di_chi.lupa_att()
+		elif u.lato == "x": t = "Un ostacolo: occupa la posizione." + (" %d PF." % u.hp if u.hpmax > 0 else " Non si può distruggere.")
+		elif not u.b.is_empty():
+			if u.b.get("arm", false): t += "\nCorazza: i suoi dadi Difesa restano da un turno all'altro."
 			var m := str(u.b.mira)
 			t += "\nBersaglio: %s." % ({"w": "il Gearloc più debole", "f": "il Gearloc più forte"}.get(m, "fino a %s Gearloc diversi" % m))
 			for a in u.b.ab: t += "\n%s%s: %s" % [Dati.ABILITA[a[0]][0].replace("#", str(a[1])), " (con %d Ossa)" % a[2] if a[2] > 0 else "", Dati.ABILITA[a[0]][1].replace("#", str(a[1]))]
@@ -765,13 +794,18 @@ static func disegna_tiranno(c: Control, a: Rect2, id: String) -> void:
 	var n := Dati.nemico(id)
 	var tt := "%s\nServono %d Progressi entro il giorno %d.\n" % [t.regole, t.prog, t.giorni]
 	for x in n.ab: tt += "\n%s%s: %s" % [Dati.ABILITA[x[0]][0].replace("#", str(x[1])), " (con %d Ossa)" % x[2] if x[2] > 0 else "", Dati.ABILITA[x[0]][1].replace("#", str(x[1]))]
-	var ha := 640 * k
+	var ha := (640 if id != "nobulous" else 520) * k
 	Stile.scrivi(c, Rect2(r.position.x + 50 * k, y, 650 * k, ha), tt, int(33 * k), Stile.INCHIOSTRO)
 	y += ha + 10 * k
-	for q in t.facce:
-		Stile.faccia_in(c, Stile.faccia(id + "_" + q), Rect2(r.position.x + 50 * k, y, 96 * k, 96 * k))
-		Stile.scrivi(c, Rect2(r.position.x + 162 * k, y, 540 * k, 100 * k), "%s: %s" % t.facce[q], int(30 * k), Stile.INCHIOSTRO, "testo", HORIZONTAL_ALIGNMENT_LEFT, 0.5)
-		y += 112 * k
+	var facce := []
+	for q in t.facce: facce.append([id + "_" + q, t.facce[q]])
+	if id == "nobulous":
+		for q in Dati.FACCE_ABOM: facce.append(["abominio_" + q, Dati.FACCE_ABOM[q]])
+	var pz := minf(112.0, (r.end.y - 20 * k - y) / k / facce.size())
+	for q in facce:
+		Stile.faccia_in(c, Stile.faccia(q[0]), Rect2(r.position.x + 50 * k, y, (pz - 12) * k, (pz - 12) * k))
+		Stile.scrivi(c, Rect2(r.position.x + (62 + pz) * k, y, (650 - pz) * k, (pz - 10) * k), "%s: %s" % q[1], int(30 * k), Stile.INCHIOSTRO, "testo", HORIZONTAL_ALIGNMENT_LEFT, 0.5)
+		y += pz * k
 
 func apri_diario() -> void:
 	var s := _schermata()

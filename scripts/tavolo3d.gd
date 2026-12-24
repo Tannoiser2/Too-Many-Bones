@@ -12,6 +12,21 @@ const PROF := 14.19
 const R := 1.06
 const HP_H := 0.085
 
+## tappeti di Undertow (terra e zattera): griglia più stretta e sei posizioni laterali
+const UX := [432.0, 718.0, 1000.0, 1284.0]
+const UZ := [434.0, 716.0, 995.0, 1280.0]
+const ULATI := [Vector2(186, 571), Vector2(1532, 575), Vector2(186, 852), Vector2(1532, 857), Vector2(186, 1134), Vector2(1532, 1138)]
+const ULARG := 17.2
+const UPROF := 15.14
+const UK := ULARG / 1700.0
+static var terr := ""
+static func larg() -> float: return LARG if terr == "" else ULARG
+static func prof() -> float: return PROF if terr == "" else UPROF
+
+var stuoia: MeshInstance3D
+var sotto_st: MeshInstance3D
+var radice_o: Node3D
+var firma_o := ""
 var camera: Camera3D
 var bersaglio := Vector3(0.0, 0, 0.5)
 var yaw := 0.0
@@ -79,14 +94,17 @@ func _ready() -> void:
 	var tm := materia(Stile.tex("mat/tappeto.webp"), 0.9, true)
 	q.material_override = tm
 	add_child(q)
+	stuoia = q
+	terr = ""
 	var sp := MeshInstance3D.new()
+	sotto_st = sp
 	var bm := BoxMesh.new()
 	bm.size = Vector3(LARG - 0.9, 0.12, PROF - 0.9)
 	sp.mesh = bm
 	sp.position.y = -0.07
 	sp.material_override = tinta(Color("1a1512"))
 	add_child(sp)
-	for n in ["radice_u", "radice_i", "radice_d", "radice_e", "radice_f"]:
+	for n in ["radice_u", "radice_i", "radice_d", "radice_e", "radice_f", "radice_o"]:
 		var x := Node3D.new()
 		add_child(x)
 		set(n, x)
@@ -130,7 +148,19 @@ func luminoso(c: Color, a: float) -> StandardMaterial3D:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return m
 
+func tappeto(t: String) -> void:
+	if t == terr: return
+	terr = t
+	(stuoia.mesh as PlaneMesh).size = Vector2(larg(), prof())
+	stuoia.material_override = materia(Stile.tex("mat/tappeto%s.webp" % ("" if t == "" else "_" + t)), 0.9, true)
+	(sotto_st.mesh as BoxMesh).size = Vector3(larg() - 0.9, 0.12, prof() - 0.9)
+	for k in nodi: nodi[k].n.position = punto(nodi[k].pos)
+	if not vista_libera: _misura()
+
 static func punto(pos: int) -> Vector3:
+	if terr != "" or pos >= 16:
+		var q = Vector2(UX[pos % 4], UZ[pos / 4]) if pos < 16 else ULATI[pos - 16]
+		return Vector3(q.x * UK - ULARG / 2, 0, q.y * UK - UPROF / 2)
 	return Vector3(PX[pos % 4] / 100.0 - LARG / 2, 0, PZ[pos / 4] / 100.0 - PROF / 2)
 
 ## disco con la faccia del gettone: un quadrato con la stampa tonda sopra un cilindro
@@ -220,13 +250,16 @@ static func base_dritta(i: int) -> Basis:
 
 # ------------------------------------------------------------------ unità
 func svuota() -> void:
-	for r in [radice_u, radice_i, radice_d, radice_e, radice_f]:
+	firma_o = ""
+	for r in [radice_u, radice_i, radice_d, radice_e, radice_f, radice_o]:
 		for c in r.get_children(): c.queue_free()
 	nodi.clear()
 	anello.visible = false
 	evidenzia({})
 
 func _texture_u(u: Unita) -> Texture2D:
+	if u.coperto: return Stile.tex("chip/p%d.webp" % (1 if u.b.get("pt", 1) <= 1 else (5 if u.b.pt <= 5 else 20)) if not u.b.get("tipo", "") in ["krelln", "mech"] else ("chip/pk3.webp" if u.b.tipo == "krelln" else "chip/pm3.webp"))
+	if u.lato == "t": return Stile.nemico_tex("%s_r" % (u.dado_t if u.dado_t == "nobulous" else "abominio"))
 	if u.e: return Stile.eroe_tex(u.e.id, u.e.piu)
 	if u.b.has("id"): return Stile.nemico_tex(u.b.id)
 	if u.chip != "" and Stile.tex("chip/%s.webp" % u.chip): return Stile.tex("chip/%s.webp" % u.chip)
@@ -235,6 +268,8 @@ func _texture_u(u: Unita) -> Texture2D:
 func _hp(u: Unita) -> int: return maxi(0, u.e.hp if u.e else u.hp)
 
 func sincronizza(b: Battaglia, anima := true) -> void:
+	tappeto(b.terreno)
+	_oggetti(b)
 	var vivi := {}
 	for u in b.unita:
 		if not u.vivo or u.pos < 0: continue
@@ -244,6 +279,10 @@ func sincronizza(b: Battaglia, anima := true) -> void:
 		if d.pos != u.pos:
 			d.pos = u.pos
 			d.n.position = punto(u.pos)
+		if d.get("cop", false) != u.coperto or d.get("idn", "") != u.b.get("id", ""):
+			d.cop = u.coperto
+			d.idn = u.b.get("id", "")
+			(d.chip.get_child(1) as MeshInstance3D).material_override = materia(_texture_u(u), 0.65)
 		_pila(u, d)
 		_contorno(u, d)
 	for k in nodi.keys():
@@ -253,6 +292,29 @@ func sincronizza(b: Battaglia, anima := true) -> void:
 	_iniziativa(b)
 	_fila(b)
 	if b.attuale and nodi.has(b.attuale.id): segna(b.attuale.id)
+
+## pezzi di zattera rotti, dadi Bottino e bombe
+func _oggetti(b: Battaglia) -> void:
+	var f := str([b.terreno, b.relitti.keys(), b.dadi_bott, b.bombe])
+	if f == firma_o: return
+	firma_o = f
+	for c in radice_o.get_children(): c.free()
+	var k := 0
+	for q in b.relitti:
+		k += 1
+		var g := gettone(Stile.tex("chip/relitto%d.webp" % (1 + (k - 1) % 4)), 1.33, 0.03, Color("2a2a20"))
+		g.position = punto(q)
+		radice_o.add_child(g)
+	for q in b.dadi_bott:
+		var fb := Stile.faccia("bott4")
+		var c1 := cubo([fb, fb, fb, fb, fb, fb], 0.62)
+		c1.position = punto(q) + Vector3(-0.85, 0.34, -0.85)
+		radice_o.add_child(c1)
+	for z in b.bombe:
+		var fb2 := Stile.faccia("goblin_queen_bomba%d" % z.n)
+		var c2 := cubo([fb2, fb2, fb2, fb2, fb2, fb2], 0.7)
+		c2.position = punto(z.pos) + Vector3(0.9, 0.36, -0.9)
+		radice_o.add_child(c2)
 
 func _crea(u: Unita) -> void:
 	var n := Node3D.new()
@@ -267,7 +329,7 @@ func _crea(u: Unita) -> void:
 	nodi[u.id] = {"n": n, "pila": pila, "chip": ch, "con": con, "hp": -1, "buff": -1, "pos": u.pos, "firma": "", "piu": u.e.piu if u.e else false}
 
 func _pila(u: Unita, d: Dictionary) -> void:
-	var h := _hp(u)
+	var h := 1 if u.coperto else mini(_hp(u), 24)
 	var bf: int = u.e.buff_tot() if u.e else 0
 	if u.e and d.piu != u.e.piu:
 		d.piu = u.e.piu
@@ -297,8 +359,9 @@ func _contorno(u: Unita, d: Dictionary) -> void:
 		for s in u.e.attivi + u.e.bloccati:
 			if s.k == "dif" or s.k == "difa": l.append(["dif%d" % clampi(s.v, 0, 2)])
 	for k in u.eff:
-		var f: String = {"veleno": "v%d" % clampi(int(u.eff[k]), 1, 3), "debole": "d%d" % clampi(int(u.eff[k]), 1, 2), "stordito": "s", "sangue": "e_sangue", "disabile": "e_disabile", "terrore": "e_terrore", "scherno": "e_scherno", "volo": "e_volo", "intoccabile": "e_intoccabile", "argento": "mulmesh_argento"}.get(k, "")
+		var f: String = {"veleno": "v%d" % clampi(int(u.eff[k]), 1, 3), "debole": "d%d" % clampi(int(u.eff[k]), 1, 2), "stordito": "s", "sangue": "e_sangue", "disabile": "e_disabile", "terrore": "e_terrore", "scherno": "e_scherno", "volo": "e_volo", "intoccabile": "e_intoccabile", "argento": "mulmesh_argento", "rovente": "volkesh_scaglie", "incendiato": "volkesh_incendia", "fermo": "barnacle_avvolgi", "perla": "e_terrore"}.get(k, "")
 		if f != "": l.append([f])
+		if k == "preda": l.append(["dusterg", 14])
 	for a in u.azz: if a is Dictionary and a.has("di") and Plancia.nomi.size() > a.di: l.append([Plancia.nomi[a.di], a.n])
 	var firma := str(l)
 	if firma == d.firma: return
@@ -313,9 +376,18 @@ func _contorno(u: Unita, d: Dictionary) -> void:
 
 func _iniziativa(b: Battaglia) -> void:
 	for c in radice_i.get_children(): c.free()
-	var l = b.ini.filter(func(u): return u.vivo and u.pos >= 0)
+	var l = b.ini.filter(func(u): return u.vivo and (u.pos >= 0 or u.lato == "t"))
 	var n = l.size()
 	if n == 0: return
+	if terr != "":
+		var pu := minf(1.12, 10.6 / n)
+		for k in n:
+			var w: Unita = l[k]
+			var gg := gettone(_texture_u(w), minf(0.50, pu * 0.46), 0.08, Color("ffd24a") if w == b.attuale else Color("171310"))
+			gg.position = Vector3(3.6 + pu * k - ULARG / 2, 0, 138 * UK - UPROF / 2)
+			if w == b.attuale: gg.scale = Vector3(1.3, 1.3, 1.3)
+			radice_i.add_child(gg)
+		return
 	var passo := minf(1.12, 10.3 / n)
 	for k in n:
 		var u: Unita = l[k]
@@ -331,7 +403,7 @@ func _fila(b: Battaglia) -> void:
 	for c in radice_f.get_children(): c.free()
 	for k in b.fila.size():
 		var g := gettone(Stile.nemico_tex(b.fila[k].id), 0.62, 0.1)
-		g.position = Vector3(-7.2 + k * 1.36, -0.13, -PROF / 2 - 0.95)
+		g.position = Vector3(-7.2 + k * 1.36, -0.13, -prof() / 2 - 0.95)
 		radice_f.add_child(g)
 
 func segna(id: int) -> void:
@@ -467,7 +539,7 @@ func tira(dadi: Array, lato := "g", t := 0.8) -> float:
 		var riga := k / 9
 		var nr := mini(9, n - riga * 9)
 		var x := -1.8 + (k % 9 - (nr - 1) / 2.0) * 1.18
-		var fin := Vector3(x + randf_range(-0.06, 0.06), 0.30, PROF / 2 + 0.85 + riga * 1.0 + randf_range(-0.08, 0.08))
+		var fin := Vector3(x + randf_range(-0.06, 0.06), 0.30, prof() / 2 + 0.85 + riga * 1.0 + randf_range(-0.08, 0.08))
 		var da := fin + Vector3(randf_range(-3, 3), 3.5, 4.5 if lato == "g" else -9.0)
 		var gi := Basis(Vector3.UP, randf_range(-0.14, 0.14)) * base_dritta(dadi[k][1])
 		var qf := gi.get_rotation_quaternion()
@@ -500,7 +572,9 @@ func _misura() -> void:
 	var asp := s.x / maxf(1.0, s.y)
 	bersaglio = Vector3(0, 0, 0.35)
 	var tan_v := tan(deg_to_rad(22.5))
-	var pt := [Vector3(-8.1, 0, -8.3), Vector3(8.1, 0, -8.3), Vector3(-8.1, 0, 8.9), Vector3(8.1, 0, 8.9)]
+	var lx := larg() / 2 + 0.1
+	var lz := prof() / 2
+	var pt := [Vector3(-lx, 0, -lz - 1.2), Vector3(lx, 0, -lz - 1.2), Vector3(-lx, 0, lz + 1.8), Vector3(lx, 0, lz + 1.8)]
 	var o := Vector3(0, sin(pitch), cos(pitch))
 	var su := Vector3(0, cos(pitch), -sin(pitch))
 	dist = 40.0
@@ -606,7 +680,7 @@ func _clic(p: Vector2) -> void:
 		toccato.emit("u", best)
 		return
 	var q2: Vector3 = o + d * (-o.y / d.y)
-	for k in 16:
+	for k in (16 if terr == "" else 22):
 		if Vector2(q2.x, q2.z).distance_to(Vector2(punto(k).x, punto(k).z)) < 1.45:
 			toccato.emit("pos", k)
 			return

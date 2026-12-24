@@ -89,10 +89,10 @@ func _draw() -> void:
 		var r := sede_di(n)
 		var d: String = e.ab[n].dove
 		match d:
-			"pronto": Stile.faccia_in(self, Stile.faccia_ab(e.id, n, 5), r)
-			"fuori": Stile.faccia_in(self, Stile.faccia_ab(e.id, n, 5), r, Color(1, 1, 1, 0.16))
+			"pronto": Stile.faccia_in(self, Stile.faccia_ab(e.id, n, mostra(e, n)), r)
+			"fuori": Stile.faccia_in(self, Stile.faccia_ab(e.id, n, mostra(e, n)), r, Color(1, 1, 1, 0.16))
 			"esausto", "nemico":
-				Stile.faccia_in(self, Stile.faccia_ab(e.id, n, 5), r, Color(0.35, 0.35, 0.35, 0.8))
+				Stile.faccia_in(self, Stile.faccia_ab(e.id, n, mostra(e, n)), r, Color(0.35, 0.35, 0.35, 0.8))
 				_croce(r)
 			_: draw_style_box(Stile.scatola(Color(0, 0, 0, 0), Color(1, 1, 1, 0.35), 2, int(12 * _k())), r)
 		if e.id == "tantrum" and n == 8 and e.asce > 0: _bollo(r, str(e.asce))
@@ -123,12 +123,33 @@ func _draw() -> void:
 	if e.buff_tot() > 0:
 		Stile.goccia(self, _p(166, 428), 30 * _k(), Color("3a8fc8"))
 		Stile.scrivi(self, Rect2(_p(136, 406), Vector2(60, 46) * _k()), "+%d" % e.buff_tot(), int(36 * _k()), Color.WHITE, "dado", HORIZONTAL_ALIGNMENT_CENTER, 0.5, 8)
+	_speciali()
 	if e.piu:
 		var ri := Rect2(_p(62, 300), Vector2(280, 30) * _k())
 		draw_style_box(Stile.scatola(Color(Stile.ORO, 0.35), Stile.ORO, 2, 6), ri)
 	if e.ko:
 		draw_rect(a, Color(0.25, 0, 0, 0.45))
 		Stile.scrivi(self, a, "KO", int(230 * _k()), Color("ffdfd0"), "insegna", HORIZONTAL_ALIGNMENT_CENTER, 0.5, 20, Color(0, 0, 0, 0.7))
+
+## la faccia con cui un dado aspetta sulla plancia
+static func mostra(e_: Eroe, n: int) -> int:
+	if e_.d.ab[n][3] == "sale": return clampi(e_.ab[n].v - 1, 0, 5)
+	if e_.id == "stanza" and Dati.CANZONI.has(n): return 0
+	return 5
+
+## il Ritmo di Stanza e la lupa di Duster, in basso a sinistra
+func _speciali() -> void:
+	if e.id == "stanza" and (e.prep.size() > 0 or in_battaglia):
+		var ro := Rect2(_p(62, 790), Vector2(340, 66) * _k())
+		draw_style_box(Stile.scatola(Color(0, 0, 0, 0.62), Color("35b0a0"), 2, 8), ro)
+		Stile.scrivi(self, Rect2(_p(70, 792), Vector2(120, 62) * _k()), "Ritmo %d" % e.ritmo(), int(25 * _k()), Color.WHITE, "titolo", HORIZONTAL_ALIGNMENT_LEFT, 0.5, 8)
+		for j in mini(4, e.prep.size()): Stile.faccia_in(self, Stile.faccia_ab("stanza", e.prep[j].n, faccia_di("stanza", e.prep[j].n, "fuoco", e.prep[j].v)), Rect2(_p(192 + j * 52, 799), Vector2(48, 48) * _k()))
+	elif e.id == "dusterg":
+		var ro2 := Rect2(_p(62, 780), Vector2(250, 78) * _k())
+		draw_style_box(Stile.scatola(Color(0, 0, 0, 0.62), Color("c81e64"), 2, 8), ro2)
+		draw_texture_rect(Stile.tex("chip/nightshade_r.webp"), Rect2(_p(68, 785), Vector2(68, 68) * _k()), false, Color(0.4, 0.4, 0.4) if e.lupa_giu else Color.WHITE)
+		Stile.scrivi(self, Rect2(_p(144, 783), Vector2(164, 36) * _k()), "Nightshade", int(23 * _k()), Color.WHITE, "titolo", HORIZONTAL_ALIGNMENT_LEFT, 0.5, 8)
+		Stile.scrivi(self, Rect2(_p(144, 818), Vector2(164, 34) * _k()), "%d PF su %d, Attacco %d" % [maxi(0, e.lupa.hp if e.lupa != null and e.lupa.vivo else e.lupa_hp), e.lupa_max(), e.lupa_att()], int(19 * _k()), Stile.CREMA, "testo", HORIZONTAL_ALIGNMENT_LEFT, 0.5, 7)
 
 func _chi(x: Dictionary) -> String: return e.id
 static func _faccia_ossa(g: String, n: int) -> int:
@@ -150,6 +171,10 @@ func _slot(s: Dictionary, r: Rect2) -> void:
 		return
 	var g: String = e.id
 	if s.has("di") and in_battaglia and s.di is int and s.di != e.i and Plancia.nomi.size() > s.di: g = Plancia.nomi[s.di]
+	if s.k == "canto":
+		Stile.faccia_in(self, Stile.faccia_ab(g, s.n, clampi(s.v - 1, 0, 4) if s.v > 0 else 5), r)
+		if s.v == 0: Stile.scrivi(self, Rect2(r.position + Vector2(0, r.size.y * 0.66), Vector2(r.size.x, r.size.y * 0.34)), "pausa", int(17 * _k()), Color.WHITE, "testo", HORIZONTAL_ALIGNMENT_CENTER, 0.5, 7, Color.BLACK)
+		return
 	if s.k == "furia":
 		Stile.faccia_in(self, Stile.faccia_ab("tantrum", clampi(e.furia_n, 1, 3), clampi(e.furia, 0, 5)), r)
 		return

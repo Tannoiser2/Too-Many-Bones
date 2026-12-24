@@ -4,7 +4,7 @@ extends Control
 var rete: Rete
 var gioco: Gioco = null
 var pagina: Control = null
-var scelta := {"posti": {"boomer": "ia", "picket": "qui", "patches": "ia", "tantrum": "ia"}, "tir": "drellen", "livello": 0, "tattica": false}
+var scelta := {"posti": {"boomer": "ia", "picket": "qui", "patches": "ia", "tantrum": "ia", "stanza": "", "dusterg": ""}, "tir": "drellen", "mondo": "base", "livello": 0, "tattica": false}
 var remoto := {}                 # partita salvata su Firebase
 var nella_stanza := {}           # posto -> {uid, nome, casa}
 var cfg_attesa := {}
@@ -73,7 +73,7 @@ func _home() -> void:
 		var lw := minf(W * 0.42, 720)
 		var lh := lw * lt.get_height() / lt.get_width()
 		c.draw_texture_rect(lt, Rect2(W * 0.66 - lw / 2, 20, lw, lh), false)
-		# i sette Tiranni
+		# i Tiranni
 		var n := Dati.ORDINE_T.size()
 		var l := minf(W * 0.52 / n, 104)
 		for k in n: c.draw_texture_rect(Stile.tex("chip/%s_r.webp" % Dati.ORDINE_T[k]), Rect2(W * 0.66 - n * l / 2 + k * l + 3, H - l - 14, l - 6, l - 6), false))
@@ -86,50 +86,58 @@ func _home() -> void:
 	voci.append(["legno", "Regolamento", "Regole complete, dadi, nemici, bottini, Tiranni", func(): Regole.apri(self)])
 	voci.append(["legno", "Entra in una partita", "Con il codice della stanza", _codice])
 	if not ultima.is_empty(): voci.append(["legno", "Rivedi l'ultima partita", "Replay continuo dell'Avventura finita", func(): _replay(ultima)])
-	var a := Rect2(W * 0.66 - W * 0.26, y, W * 0.52, H - y - minf(W * 0.52 / 7, 104) - 34)
+	var a := Rect2(W * 0.66 - W * 0.26, y, W * 0.52, H - y - minf(W * 0.52 / Dati.ORDINE_T.size(), 104) - 34)
 	var g = Gioco.griglia(a, voci.size(), 3.6, Vector2(430, 124), 14)
 	for k in voci.size(): _tess(voci[k][0], g[k], voci[k][1], voci[k][2], voci[k][3], 27)
 
 # ------------------------------------------------------------------ preparazione
-const POSTI := [["qui", "Qui"], ["rete", "Telefono o casa"], ["ia", "Computer"], ["", "Non gioca"]]
+const POSTI := [["qui", "Qui"], ["rete", "Da remoto"], ["ia", "Computer"], ["", "Non gioca"]]
+const MONDI := [["base", "Gioco base"], ["undertow", "Undertow"], ["misto", "Tutto insieme"]]
+static func tiranni_di(mondo: String) -> Array:
+	return Dati.ORDINE_T.filter(func(t): return mondo == "misto" or (Dati.TIRANNI[t].get("set", "") == "u") == (mondo == "undertow"))
 func _prepara() -> void:
 	var c := _nuova("prepara")
 	var W := size.x
 	var H := size.y
-	var cw := minf((W - 70) / 4.0, 420)
-	var x0 := (W - cw * 4) / 2
-	var hc := H * 0.50
+	var ng := Dati.ORDINE.size()
+	var cw := minf((W - 24) / float(ng), 420)
+	var x0 := (W - cw * ng) / 2
+	var hc := H * 0.48
+	var tanti: bool = Dati.ORDINE.filter(func(g): return scelta.posti[g] != "").size() >= 4
 	c.draw.connect(func():
 		Stile.pelle(c, Rect2(0, 0, W, H))
 		Stile.targa(c, Rect2(W / 2 - 300, 12, 600, 82), "Prepara l'Avventura", 34)
-		for k in 4:
+		for k in ng:
 			var g: String = Dati.ORDINE[k]
 			var d: Dictionary = Dati.GEARLOC[g]
 			var on: bool = scelta.posti[g] != ""
 			var r := Rect2(x0 + k * cw + 6, 104, cw - 12, hc)
 			Stile.foglio(c, r, Color("ecd9ae") if on else Color("a89c84"))
-			var l := minf(cw * 0.44, hc * 0.40)
+			var l := minf(cw * 0.42, hc * 0.36)
 			c.draw_texture_rect(Stile.eroe_tex(g), Rect2(r.position.x + 14, r.position.y + 12, l, l), false, Color.WHITE if on else Color(0.6, 0.6, 0.6))
-			Stile.scrivi(c, Rect2(r.position.x + l + 24, r.position.y + 14, r.size.x - l - 38, 36), d.nome, 30, Stile.INCHIOSTRO, "insegna", HORIZONTAL_ALIGNMENT_LEFT, 0.5)
-			Stile.scrivi(c, Rect2(r.position.x + l + 24, r.position.y + 50, r.size.x - l - 38, 24), d.ruolo, 19, Stile.colore(g).darkened(0.45), "titolo")
-			Stile.scrivi(c, Rect2(r.position.x + l + 24, r.position.y + 78, r.size.x - l - 38, l - 66), "Salute %d, Destrezza %d\nAttacco %d, Difesa %d\n%s" % [d.st.hp, d.st.des, d.st.att, d.st.dif, "A distanza" if d.forma == "d" else "In mischia"], 17, Stile.INCHIOSTRO)
-			Stile.scrivi(c, Rect2(r.position.x + 18, r.position.y + l + 20, r.size.x - 36, hc - l - 136), "%s: %s\n\nPer cominciare: %s" % [d.innata[0], d.innata[1], Dati.PRIMO_COLPO[g]], 18, Stile.INCHIOSTRO, "testo", HORIZONTAL_ALIGNMENT_LEFT, 0.0, 12)
+			Stile.scrivi(c, Rect2(r.position.x + l + 24, r.position.y + 14, r.size.x - l - 38, 36), d.nome, 28, Stile.INCHIOSTRO, "insegna", HORIZONTAL_ALIGNMENT_LEFT, 0.5)
+			Stile.scrivi(c, Rect2(r.position.x + l + 24, r.position.y + 50, r.size.x - l - 38, 24), d.ruolo, 17, Stile.colore(g).darkened(0.45), "titolo", HORIZONTAL_ALIGNMENT_LEFT, 0.5, 10)
+			Stile.scrivi(c, Rect2(r.position.x + l + 24, r.position.y + 78, r.size.x - l - 38, l - 66), "Sal. %d   Des. %d\nAtt. %d   Dif. %d\n%s" % [d.st.hp, d.st.des, d.st.att, d.st.dif, "A distanza" if d.forma == "d" else ("In mischia" if g != "dusterg" else "Mischia o distanza")], 16, Stile.INCHIOSTRO, "testo", HORIZONTAL_ALIGNMENT_LEFT, 0.0, 10)
+			Stile.scrivi(c, Rect2(r.position.x + 18, r.position.y + l + 20, r.size.x - 36, hc - l - 130), "%s: %s\nPer cominciare: %s" % [d.innata[0], d.innata[1], Dati.PRIMO_COLPO[g]], 18, Stile.INCHIOSTRO, "testo", HORIZONTAL_ALIGNMENT_LEFT, 0.0, 11)
 		var y2 := 104 + hc + 8
 		Stile.scrivi(c, Rect2(24, y2, W * 0.6, 30), "Il Tiranno", 24, Stile.CREMA, "titolo", HORIZONTAL_ALIGNMENT_LEFT, 0.5, 12, Color.BLACK)
-		Stile.scrivi(c, Rect2(W * 0.62, y2, W * 0.36, 30), "Difficoltà e regole", 24, Stile.CREMA, "titolo", HORIZONTAL_ALIGNMENT_LEFT, 0.5, 12, Color.BLACK))
-	for k in 4:
+		Stile.scrivi(c, Rect2(W * 0.62, y2, W * 0.36, 30), "Scatola, difficoltà e regole", 24, Stile.CREMA, "titolo", HORIZONTAL_ALIGNMENT_LEFT, 0.5, 12, Color.BLACK))
+	for k in ng:
 		var g: String = Dati.ORDINE[k]
-		var r := Rect2(x0 + k * cw + 18, 104 + hc - 104, cw - 36, 94)
+		var r := Rect2(x0 + k * cw + 13, 104 + hc - 104, cw - 26, 94)
 		for j in 4:
 			var z := _tess("legno", Rect2(r.position.x + (j % 2) * r.size.x / 2 + 2, r.position.y + (j / 2) * 47, r.size.x / 2 - 4, 43), POSTI[j][1], "", func():
 				scelta.posti[g] = POSTI[j][0]
-				_prepara(), 17)
+				_prepara(), 16)
 			z.sel = scelta.posti[g] == POSTI[j][0]
+			z.attiva = scelta.posti[g] != "" or not tanti or POSTI[j][0] == ""
 	var y := 104 + hc + 42
 	var bh := H - y - 96
-	var gt = Gioco.griglia(Rect2(20, y, W * 0.6 - 20, bh), 7, 0.78, Vector2(200, 230), 6)
-	for k in 7:
-		var t: String = Dati.ORDINE_T[k]
+	var lt: Array = tiranni_di(scelta.mondo)
+	if not scelta.tir in lt: scelta.tir = lt[0]
+	var gt = Gioco.griglia(Rect2(20, y, W * 0.6 - 20, bh), lt.size(), 0.78, Vector2(200, 230), 6)
+	for k in lt.size():
+		var t: String = lt[k]
 		var d: Dictionary = Dati.TIRANNI[t]
 		var z := _tess("ritratto", gt[k], d.nome, "%d Progressi in %d giorni" % [d.prog, d.giorni], func():
 			scelta.tir = t
@@ -140,11 +148,16 @@ func _prepara() -> void:
 	var gw := W * 0.38 - 20
 	var liv := [["Avventuriero", "+2 PF e 1 Addestramento all'inizio"], ["Eroico", "+1 PF e 1 Addestramento"], ["Leggendario", "Nessun aiuto"]]
 	for k in 3:
-		var z := _tess("legno", Rect2(gx + k * gw / 3, y, gw / 3 - 6, bh * 0.52), liv[k][0], liv[k][1], func():
+		var z := _tess("legno", Rect2(gx + k * gw / 3, y, gw / 3 - 6, bh * 0.24), MONDI[k][1], "", func():
+			scelta.mondo = MONDI[k][0]
+			_prepara(), 20)
+		z.sel = scelta.mondo == MONDI[k][0]
+	for k in 3:
+		var z := _tess("legno", Rect2(gx + k * gw / 3, y + bh * 0.24 + 5, gw / 3 - 6, bh * 0.36), liv[k][0], liv[k][1], func():
 			scelta.livello = k
 			_prepara(), 20)
 		z.sel = scelta.livello == k
-	var zt := _tess("legno", Rect2(gx, y + bh * 0.52 + 8, gw - 6, bh * 0.48 - 8), "Tappeto più tattico: %s" % ("sì" if scelta.tattica else "no"), "Variante di casa. Ogni turno 1 passo gratis; +1 Danno se un compagno è accanto al bersaglio; i nemici in mischia si aiutano; chi sta dietro un compagno è coperto dai tiri.", func():
+	var zt := _tess("legno", Rect2(gx, y + bh * 0.60 + 10, gw - 6, bh * 0.40 - 10), "Tappeto più tattico: %s" % ("sì" if scelta.tattica else "no"), "Variante di casa. Ogni turno 1 passo gratis; +1 Danno se un compagno è accanto al bersaglio; i nemici in mischia si aiutano; chi sta dietro un compagno è coperto dai tiri.", func():
 		scelta.tattica = not scelta.tattica
 		_prepara(), 21)
 	zt.sel = scelta.tattica
@@ -159,6 +172,7 @@ func _prepara() -> void:
 
 func _cfg_nuova() -> Dictionary:
 	var c := {"seme": randi() % 1000000000, "eroi": [], "posti": [], "tiranno": scelta.tir, "livello": scelta.livello, "tattica": scelta.tattica}
+	if scelta.mondo != "base": c["mondo"] = scelta.mondo
 	for g in Dati.ORDINE:
 		if scelta.posti[g] != "":
 			c.eroi.append(g)

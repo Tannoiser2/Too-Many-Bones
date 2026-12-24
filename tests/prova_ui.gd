@@ -8,7 +8,9 @@ func avvia(main, arg: Dictionary) -> void:
 	await m.get_tree().create_timer(0.6).timeout
 	match a.prova:
 		"home": pass
-		"prepara": m._prepara()
+		"prepara":
+			m.scelta.mondo = a.get("mondo", "base")
+			m._prepara()
 		"regole": Regole.apri(m, a.get("cap", "scopo")).pag = int(a.get("pag", "0"))
 		"lezioni":
 			m._tutorial()
@@ -19,7 +21,7 @@ func avvia(main, arg: Dictionary) -> void:
 			await gioca()
 		"partita":
 			seed(1)
-			m._avvia({"seme": int(a.get("seme", "77")), "eroi": Array(a.get("eroi", "picket,tantrum").split(",")), "posti": Array(a.get("posti", "qui,ia").split(",")), "tiranno": a.get("tir", "nom"), "livello": 0, "tattica": a.get("tattica", "0") == "1"}, [])
+			m._avvia({"seme": int(a.get("seme", "77")), "eroi": Array(a.get("eroi", "picket,tantrum").split(",")), "posti": Array(a.get("posti", "qui,ia").split(",")), "tiranno": a.get("tir", "nom"), "livello": 0, "tattica": a.get("tattica", "0") == "1", "mondo": a.get("mondo", "undertow" if Dati.TIRANNI[a.get("tir", "nom")].get("set", "") == "u" else "base")}, [])
 			await gioca()
 		"replay":
 			m._replay(Archivio.leggi("ultima"))

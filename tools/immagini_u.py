@@ -188,5 +188,48 @@ def dadi_u():
     for i, q in enumerate(k): S.paste(smussa(V[q]), (i % 12 * 112, i // 12 * 112))
     salva(S, 'facce/comuni_u.webp', 90); json.dump({q: [i % 12, i // 12] for i, q in enumerate(k)}, open(A + 'facce/comuni_u.json', 'w')); z = Image.new('RGB', S.size, '#335'); z.paste(S, (0, 0), S); z.save('/tmp/comuni_u.jpg')
 
+LU = {0: (2, .682), 1: (2, .73), 2: (1, .755), 3: (1, .65), 4: None, 5: (1, .77), 6: (2, .72), 7: (2, .72), 8: (2, .72), 9: (1.4, .61), 10: (1.9, .535), 11: (2, .652), 12: (1, .77), 13: (2, .595), 14: (2, .69), 15: (2, .745), 16: (2, .77), 17: (2, .725), 18: (1.7, .558), 19: (2, .66), 20: (2, .632), 21: (2, .775),
+ 22: (2, .73), 23: (1, .75), 24: (1, .74), 25: None, 26: (2, .81), 27: None, 28: (2, .56), 29: None, 30: (1, .70), 31: (2, .74), 32: (2, .72)}
+ART = {4: (.47, .262, .99, .60), 25: (.44, .15, .97, .775), 27: (.50, .255, .99, .775), 29: (.475, .262, .99, .565), 'squid': (.45, .235, .99, .705)}   # disegni con il testo accanto
+LT = [(1, .575), (1, .685), (1, .60), (2, .66), (1.3, .60), (1.6, .645), (1, .68), None, (1, .69), (1, .65), (1, .69), (1, .585)]
+def carica_u(n, lato):
+    import glob
+    f = glob.glob(f'{SRC}/u2/{n}_*_{lato}.png')[0]; return np.array(Image.open(f).convert('RGB').resize((750, 1050), Image.LANCZOS))
+def a_parte(card, base, box):
+    """riporta sul fondo pulito solo il disegno, spostandolo al centro"""
+    x0, y0, x1, y1 = int(box[0] * 750), int(box[1] * 1050), int(box[2] * 750), int(box[3] * 1050); w, h = x1 - x0, y1 - y0
+    X = (750 - w) // 2; Y = int(.45 * 1050 - h / 2); q = np.clip(card[y0:y1, x0:x1].astype(float) / np.maximum(12, base[y0:y1, x0:x1].astype(float)), 0, 1.12)
+    m = np.zeros((h, w), np.float32); m[16:h - 16, 16:w - 16] = 1; m = cv2.GaussianBlur(m, (25, 25), 0)[:, :, None]; b = base.astype(float).copy(); b[Y:Y + h, X:X + w] *= (1 - m) + q * m; return np.clip(b, 0, 255).astype(np.uint8)
+def carte_u():
+    fogli = []; P = lambda L, q: np.percentile(np.stack(L), q, axis=0).astype(np.uint8); alto = {1: .172, 1.3: .185, 1.4: .20, 1.6: .215, 1.7: .225, 1.9: .262, 2: .258}
+    L = {i: carica_u(f'Undertow_loot_{i:02d}', 'a') for i in LU}; base = P(list(L.values()), 74); base = liscia(base, 70, 60, 690, 262); base = liscia(base, 45, 640, 705, 1005, 41)
+    for i, v in LU.items():
+        c = a_parte(L[i], base, ART[i]) if v is None else fascia(L[i], base, alto[v[0]], v[1], 34)
+        im = ang(Image.fromarray(c)).resize((480, 672), Image.LANCZOS); salva(im, f'carte/bottino_{100 + i}.webp', 82); fogli.append(im)
+    T = [carica_u(f'Undertow_loot_{33 + i}', 'b') for i in range(12)]; base = P(T, 80); base = liscia(base, 60, 25, 690, 225); base = liscia(base, 45, 600, 705, 1005, 41)
+    for i, v in enumerate(LT):
+        c = a_parte(T[i], base, ART['squid']) if v is None else fascia(T[i], base, alto[v[0]], v[1], 34)
+        im = ang(Image.fromarray(c)).resize((480, 672), Image.LANCZOS); salva(im, f'carte/tesoro_{20 + i:02d}.webp', 82); fogli.append(im)
+    for i in range(12):
+        a = carica_u(f'Undertow_loot_{33 + i}', 'a'); m = np.zeros(a.shape[:2], np.uint8); fine = 300 if i not in (4, 6) else 290; r = a[60:fine].astype(int)
+        m[60:fine] = ((r[:, :, 0] < 165) | ((r[:, :, 0] > 170) & (r[:, :, 1] > 95) & (r[:, :, 2] < 110) & (r[:, :, 1] > r[:, :, 0] * .5))) * 255; m[:, :80] = 0; m[:, 670:] = 0; m[262:306, :150] = 0; m[262:306, 600:] = 0
+        b = cv2.inpaint(a, cv2.dilate(m, np.ones((9, 9), np.uint8)), 9, cv2.INPAINT_TELEA); im = Image.fromarray(b); titolo_oro(im, 'TESORO', 165, 118, 560, (255, 230, 120), (200, 60, 10))
+        im = ang(im).resize((480, 672), Image.LANCZOS); salva(im, f'carte/forziere_{20 + i:02d}.webp', 82); fogli.append(im)
+    TI = {'nom': 'Nom_2008', 'drellen': 'Drellen_2125', 'duster': 'Duster_2032', 'goblin_king': 'GoblinKing_2117', 'gendricks': 'Gendricks_2123', 'marrow': 'Marrow_2036', 'mulmesh': 'Mulmesh_2039'}
+    N = {'barnacle': ('Barnacle_tray_02', [(0, 0, 240, 126), (124, 126, 195, 137)]), 'goblin_queen': ('Goblin_Queen_tray_11', [(0, 0, 240, 130), (0, 126, 195, 157), (124, 157, 195, 169)]),
+      'volkesh': ('Volkesh_tray_02', [(0, 0, 240, 130), (0, 126, 195, 133), (92, 133, 150, 157), (150, 133, 199, 218), (124, 208, 212, 226), (111, 226, 212, 257)]), 'kollossum': ('Kollossum_tray_03', [(0, 0, 240, 130), (0, 126, 195, 167), (128, 167, 194, 190), (152, 190, 194, 213)]),
+      'nobulous': ('Nobulous_tray_07', [(0, 0, 240, 130), (0, 126, 195, 169), (128, 169, 199, 190), (121, 184, 199, 236)])}
+    t = {k: carica(f'tir_{v}_f') for k, v in TI.items()}; tu = {k: carica_u(v[0], 'a') for k, v in N.items()}; base = P(list(t.values()) + list(tu.values()), 74); base = liscia(base, 40, 30, 710, 118); base = liscia(base, 130, 120, 610, 420, 41)
+    chiaro = P(list(t.values()) + list(tu.values()), 96); chiaro = cv2.GaussianBlur(chiaro, (45, 45), 0); mm = np.zeros((1050, 750), np.float32); mm[395:830, 150:606] = 1; mm = cv2.GaussianBlur(mm, (41, 41), 0)[:, :, None]
+    gr = np.random.default_rng(8).normal(0, 4, (1050, 750, 1)); base = np.clip(base * (1 - mm) + (chiaro + gr) * mm, 0, 255).astype(np.uint8)
+    for k, (_, rr) in N.items():
+        m = np.zeros((1050, 750), np.float32)
+        for x0, y0, x1, y1 in rr: m[int(y0 * 3.125):int(y1 * 3.125), int(x0 * 3.125):int(x1 * 3.125)] = 1
+        bad = tu[k].copy(); m = cv2.GaussianBlur(m, (13, 13), 0)[:, :, None]; c = (bad * (1 - m) + base * m).astype(np.uint8); c = liscia(c, 508, 958, 742, 1000, 41)
+        im = ang(Image.fromarray(c)); salva(im, f'carte/tiranno_{k}.webp', 84); fogli.append(im)
+    W = 13; S = Image.new('RGB', (W * 150, -(-len(fogli) // W) * 210), '#223')
+    for i, f in enumerate(fogli): f = f.resize((150, 210)); S.paste(f, (i % W * 150, i // W * 210), f)
+    S.save('/tmp/carteu.jpg', quality=90)
+
 if __name__ == '__main__':
-    for f in (PARTI or ['plance_u', 'tappeti_u', 'chip_u', 'dadi_u']): globals()[f]()
+    for f in (PARTI or ['plance_u', 'tappeti_u', 'chip_u', 'dadi_u', 'carte_u']): globals()[f]()

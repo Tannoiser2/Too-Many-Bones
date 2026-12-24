@@ -43,6 +43,7 @@ static func icona(n: String) -> Texture2D: return tex("icone/%s.webp" % n)
 static func carta_bott(b: Dictionary) -> Texture2D:
 	if b.get("t", false):
 		var k: int = Dati.ORDINE_TESORI.find(b.id)
+		if k < 0: k = 20 + Dati.TESORI_U.find(b.id)
 		return tex("carte/tesoro_%02d.webp" % k) if b.get("ok", false) else tex("carte/forziere_%02d.webp" % k)
 	return tex("carte/bottino_%02d.webp" % Dati.BOTTINI[b.id][5]) if Dati.BOTTINI.has(b.id) else null
 
@@ -52,8 +53,14 @@ static func colore(id: String) -> Color:
 ## Riquadro di una faccia: [texture, Rect2]. Dadi abilità: ("boomer", n, faccia); comuni: nome.
 static func faccia_ab(g: String, n: int, i: int) -> Array:
 	return [tex("facce/%s.webp" % g), Rect2(i * 112, (n - 1) * 112, 112, 112)]
+static var _com_u := {}
+static func faccia_tir(t: String, f: String) -> String:
+	return t + "_" + (f.replace(" ", "") if t == "goblin_queen" else f.split(" ")[0])
 static func faccia(nome: String) -> Array:
 	if _com.is_empty(): _com = JSON.parse_string(FileAccess.get_file_as_string("res://assets/facce/comuni.json"))
+	if not _com.has(nome):
+		if _com_u.is_empty(): _com_u = JSON.parse_string(FileAccess.get_file_as_string("res://assets/facce/comuni_u.json"))
+		if _com_u.has(nome): return [tex("facce/comuni_u.webp"), Rect2(_com_u[nome][0] * 112, _com_u[nome][1] * 112, 112, 112)]
 	var q: Array = _com.get(nome, [0, 0])
 	return [tex("facce/comuni.webp"), Rect2(q[0] * 112, q[1] * 112, 112, 112)]
 
@@ -86,11 +93,15 @@ static func dado(d: Dictionary, g := "", tir := "") -> Array:
 			l = Dati.D_STATO.duplicate()
 			k = maxi(0, l.find(d.k))
 		"tir":
-			if tir != "" and Dati.TIRANNI.has(tir):
-				for x in Dati.TIRANNI[tir].dado: l.append(tir + "_" + x.split(" ")[0])
+			if d.get("chi", "") == "abominio" or Dati.TIRANNI.has(d.get("chi", "")): tir = d.chi
+			if tir == "abominio" or Dati.TIRANNI.has(tir):
+				for x in (Dati.DADO_ABOM if tir == "abominio" else Dati.TIRANNI[tir].dado): l.append(faccia_tir(tir, x))
 				for j in 6:
-					if l[j] == tir + "_" + str(d.k).split(" ")[0]: k = j
+					if l[j] == faccia_tir(tir, str(d.k)): k = j
 			else: l = ["att0", "att0", "att0", "att0", "att0", "att0"]
+		"bott":
+			l = ["bott1", "bott2", "bott3", "bott4", "bott5", "bott6"]
+			k = clampi(d.v - 1, 0, 5)
 		"ab":
 			for i in 6: l.append([g, d.n, i])
 			k = d.get("f", 0)
