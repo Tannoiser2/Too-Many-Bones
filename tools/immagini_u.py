@@ -150,5 +150,43 @@ def chip_u():
     for i, f in enumerate(fogli): f = f.resize((220, 220)); S.paste(f, (i % W * 220, i // W * 220), f)
     S.save('/tmp/chipu.jpg', quality=88); print(S.size, len(fogli))
 
+RIGHE = {'stanza': ([123, 230, 336, 442, 549, 655], {1: 41, 8: 138, 11: 235, 2: 1066, 5: 1160, 6: 1256, 7: 1352, 10: 1447, 3: 1608, 4: 1703, 9: 1798, 13: 1963, 14: 2057, 15: 2153, 12: 2312, 16: 2406}, {1: 0, 8: -5, 11: -5, 2: -9, 5: -5, 6: -5, 7: -5, 10: -5, 3: -5, 4: -5, 9: -5, 13: -12, 14: -12, 15: -12, 12: -12, 16: -12}),
+ 'dusterg': ([30, 137, 243, 349, 455, 562], {1: 52, 6: 162, 7: 273, 2: 450, 3: 561, 5: 738, 9: 849, 10: 959, 11: 1075, 13: 1252, 14: 1381, 15: 1500, 12: 1609, 16: 1789, 4: 1968, 8: 2078}, {12: -3})}
+def dadi_u():
+    for g, (xs, ys, dx) in RIGHE.items():
+        N = {'stanza': 'Stanza', 'dusterg': 'Duster'}[g]; a = Image.open(f'{SRC}/rif_{N}_URL.jpg').convert('RGB'); k = a.width / 1500; a = a.crop((int(980 * k), int(230 * k), int(1420 * k), int(1640 * k))); q = a.width / 804
+        gr = np.array(a.convert('L')).astype(float); S = Image.new('RGBA', (6 * 112, 16 * 112))
+        for n, y in ys.items():
+            for i, x in enumerate(xs):
+                l = 84 * q; bx, by = (x + dx.get(n, 0)) * q, y * q; best = None
+                for oy in range(-12, 13, 1):
+                    for ox in range(-12, 13, 1):
+                        X, Y, L = int(bx + ox), int(by + oy), int(l); c = gr[Y + 45:Y + L - 45, X].mean() + gr[Y + 45:Y + L - 45, X + L - 1].mean() + gr[Y + L - 1, X + 30:X + L - 30].mean() + gr[Y, X + 60:X + L - 50].mean()
+                        if n == 13 and g == 'dusterg': c = abs(ox) + abs(oy)
+                        if best is None or c < best[0]: best = (c, X, Y, L)
+                _, X, Y, L = best; f = a.crop((X + 3, Y + 3, X + L - 3, Y + L - 3))
+                if g == 'stanza' and n == 16 and i >= 4:   # la faccia finisce sotto un foglio: il fondo arriva dal dado accanto
+                    pass
+                S.paste(smussa(f), (i * 112, (n - 1) * 112))
+        salva(S, f'facce/{g}.webp', 90); z = Image.new('RGB', S.size, '#335'); z.paste(S, (0, 0), S); z.save(f'/tmp/f_{g}.jpg')
+    V = {}
+    def t6(f, c, r, gira=0):
+        im = Image.open(f'{SRC}/dado_{f}.png').convert('RGB'); s = im.width / 600; x, y = 26 + 200 * c, 226 + 200 * r; return im.crop([int(v * s) for v in (x, y, x + 148, y + 148)]).rotate(gira)
+    for f, t, l in [('Barnacle_2', 'barnacle', [('ritira', 0, 0), ('avvolgi', 1, 0)]), ('Goblin_3', 'goblin_queen', [('adunata', 0, 0), ('bomba2', 1, 0), ('bomba4', 2, 0), ('bomba6', 2, 1, 180)]),
+      ('Volkesh_4', 'volkesh', [('scaglie', 0, 0), ('anello', 1, 0), ('incendia', 2, 1)]), ('Kollossum_5', 'kollossum', [('sinapsi', 0, 0), ('sfida', 1, 0)]),
+      ('Nobulous_6', 'abominio', [('overclock', 0, 0), ('codice', 1, 0), ('chiave', 2, 0)]), ('Nobulous_7', 'nobulous', [('riavvia', 0, 0), ('infarto', 1, 0), ('esplode', 2, 0)])]:
+        for z in l: V[f'{t}_{z[0]}'] = t6(f, *z[1:])
+    V['goblin_queen_bomba'] = V['goblin_queen_bomba4']
+    os.chdir(os.path.dirname(os.path.abspath(SRC))); sys.path.insert(0, os.getcwd()); import inv
+    lb = Image.open(inv.f(json.load(open('dadi.json'))[2][1])).convert('RGB'); s = lb.width / 700; os.chdir(R)
+    for n, (c, r, g) in {'bott1': (0, 0, 0), 'bott2': (1, 1, 0), 'bott3': (0, 1, 180), 'bott4': (1, 0, 0), 'bott5': (2, 0, 0), 'bott6': (2, 1, 0)}.items():
+        x, y = 117 + 233.3 * c, 350 + 233.3 * r; V[n] = lb.crop([int(v * s) for v in (x - 96, y - 96, x + 96, y + 96)]).rotate(g)
+    for g, c in {'stanza': '#1f8f82', 'dusterg': '#c2185b'}.items():
+        for n in range(1, 8):
+            z = Image.new('RGB', (200, 200), c); D = ImageDraw.Draw(z); D.rounded_rectangle((4, 4, 195, 195), 34, outline='#ffffff', width=4); scrivi(D, (100, 104), str(n), 'boogaloo', 150, 150, '#ffffff', ombra='#101010'); V[f'ini_{g}{n}'] = z
+    k = list(V); S = Image.new('RGBA', (12 * 112, -(-len(k) // 12) * 112))
+    for i, q in enumerate(k): S.paste(smussa(V[q]), (i % 12 * 112, i // 12 * 112))
+    salva(S, 'facce/comuni_u.webp', 90); json.dump({q: [i % 12, i // 12] for i, q in enumerate(k)}, open(A + 'facce/comuni_u.json', 'w')); z = Image.new('RGB', S.size, '#335'); z.paste(S, (0, 0), S); z.save('/tmp/comuni_u.jpg')
+
 if __name__ == '__main__':
-    for f in (PARTI or ['plance_u', 'tappeti_u', 'chip_u']): globals()[f]()
+    for f in (PARTI or ['plance_u', 'tappeti_u', 'chip_u', 'dadi_u']): globals()[f]()
