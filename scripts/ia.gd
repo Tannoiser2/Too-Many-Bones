@@ -267,8 +267,12 @@ func pericolo(e: Eroe) -> float:
 	# Danni attesi contro questo Gearloc nel prossimo giro
 	var t := 0.0
 	var b = p.batt
+	if b == null or e.u == null: return 0.0
+	if b.x.get("guardia") != null and b.x.guardia.vivo and (Battaglia.adiac(e.u.pos, 5) or Battaglia.adiac(e.u.pos, 6)):
+		t += 1.1 * b.ini.size() / (1.0 + b.gruppo().filter(func(g): return g != e.u and (Battaglia.adiac(g.pos, 5) or Battaglia.adiac(g.pos, 6))).size())
 	for w in b.nemici():
 		if w.inerte or w.eff.has("stordito"): continue
+		if w.senza_ini and not w.fuori_conto: continue
 		var d = b.dadi_att(w)
 		if w.forma == "d":
 			var n := float(b.gruppo().size())

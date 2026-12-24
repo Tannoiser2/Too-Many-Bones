@@ -39,7 +39,7 @@ scuro = lambda r: (r.sum(2) < 330)
 # ---------------------------------------------------------------- plance
 GN = {'boomer': 'Boomer', 'picket': 'Picket', 'patches': 'Patches', 'tantrum': 'Tantrum'}
 def blocco(g):
-    i = dati.index(f'"{g}": {{"nome"'); return dati[i:i + 9000]
+    i = dati.index(f'"{g}": {{"nome"'); return dati[i:dati.index('\n"', i + 20) if '\n"' in dati[i + 20:i + 9000] else i + 9000]
 def abil(g): return {int(n): t for n, t in re.findall(r'\n\t(\d+): \["([^"]+)", \["', blocco(g))[:16]}
 def riserva(g):
     b = blocco(g); i = b.index('"bp": {'); return {int(n): t for n, t in re.findall(r'(\d): \["([^"]+)"', b[i:b.index('"ab": {')])}
@@ -263,5 +263,7 @@ def icone():
     S = Image.new('RGB', (len(fogli) * 100, 100), '#eed')
     for i, f in enumerate(fogli): S.paste(f, (i * 100, 0), f)
     S.save('/tmp/icone.png')
+
+def niente(): pass   # per gli script delle espansioni, che importano solo le funzioni
 
 for f in (SOLO or ['plance', 'tappeto', 'chip', 'dadi', 'carte', 'icone']): globals()[f]()
