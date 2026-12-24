@@ -53,26 +53,54 @@ func prepara(c: Dictionary, reg: Array = []) -> void:
 	for k in c.eroi.size():
 		eroi.append(Eroe.new(c.eroi[k], k))
 	var t: Dictionary = Dati.TIRANNI[tiranno]
+	if mondo() != "base":
+		pile["krelln"] = []
+		pile["mech"] = []
 	for n in Dati.NEMICI:
+		if not in_scatola("u" if n.size() > 15 else ""): continue
 		for q in n[13]:
+			if n[8] in ["krelln", "mech"]:
+				pile[n[8]].append({"id": n[0], "su": false})
+				continue
 			if n[8] in t.tipi: pile[n[2]].append({"id": n[0], "su": false})
 			else: fuori.append(n[0])
 	for q in pile: mescola(pile[q])
 	for b in Dati.BOTTINI:
+		if b == "scoperta" and mondo() == "undertow":
+			for q in 4: maz_bott.append(b)
+			continue
+		if not in_scatola("u" if b in Dati.BOTT_U else ""): continue
 		for q in Dati.BOTTINI[b][4]: maz_bott.append(b)
 	mescola(maz_bott)
-	maz_tes = Dati.ORDINE_TESORI.duplicate()
+	maz_tes = [] if mondo() == "undertow" else Dati.ORDINE_TESORI.duplicate()
+	if mondo() != "base": maz_tes += Dati.TESORI_U
 	mescola(maz_tes)
 	# mazzo Incontri: giorni - 3 generici, più quelli del Tiranno, con i tre Speciali in cima
-	var gen: Array = Incontri.elenco("s" if eroi.size() == 1 else "g")
+	var gen: Array = Incontri.elenco("s" if eroi.size() == 1 else "g", mondo())
 	mescola(gen)
-	var quanti: int = t.giorni - 3
+	var di_u: bool = t.get("set", "") == "u"
+	var quanti: int = t.giorni - (2 if di_u else 3)
 	for k in quanti:
 		if gen.size() > 0: mazzo.append(gen.pop_front())
 	riserva_inc = gen
 	for k in t.inc: mazzo.append(k)
 	mescola(mazzo)
-	mazzo = ["sp1", "sp2", "sp3"] + mazzo
+	if di_u: mazzo = ["usp%d" % rng.randi_range(1, 4), "usp%d" % rng.randi_range(5, 8)] + mazzo
+	else: mazzo = ["sp1", "sp2", "sp3"] + mazzo
+
+func mondo() -> String: return cfg.get("mondo", "base")
+## un nemico, un bottino o un Incontro fa parte della scatola in gioco?
+func in_scatola(di: String) -> bool: return mondo() == "misto" or (di == "u") == (mondo() == "undertow")
+
+func pesca3(tipo: String) -> String:
+	var pl: Array = pile[tipo]
+	if pl.is_empty():
+		for k in range(sconfitti.size() - 1, -1, -1):
+			if Dati.nemico(sconfitti[k]).tipo == tipo:
+				pl.append({"id": sconfitti[k], "su": false})
+				sconfitti.remove_at(k)
+		mescola(pl)
+	return pl.pop_front().id if pl.size() > 0 else ""
 
 func mescola(a: Array) -> void:
 	for i in range(a.size() - 1, 0, -1):
@@ -94,7 +122,7 @@ func posto(i: int) -> String: return str(cfg.posti[i]) if i >= 0 and i < cfg.pos
 
 ## «1 Danni» diventa «1 Danno»
 static func singolare(t: String) -> String:
-	return (" " + t).replace(" 1 Danni Puri", " 1 Danno Puro").replace(" 1 Danni", " 1 Danno").replace(" 1 Progressi", " 1 Progresso").replace(" 1 Bottini", " 1 Bottino").replace(" 1 volte", " 1 volta").replace(" 1 turni", " 1 turno").replace(" 1 punti", " 1 punto").substr(1)
+	return (" " + t).replace(" 1 Danni Puri", " 1 Danno Puro").replace(" 1 Danni", " 1 Danno").replace(" 1 Progressi", " 1 Progresso").replace(" 1 Bottini", " 1 Bottino").replace(" 1 volte", " 1 volta").replace(" 1 turni", " 1 turno").replace(" 1 punti", " 1 punto").replace(" 1 Punti ", " 1 Punto ").substr(1)
 
 func dico(t: String, chi := "") -> void:
 	t = singolare(t)
@@ -184,6 +212,9 @@ func gioca() -> void:
 
 func _giornata() -> void:
 	usato_oggi = {}
+	if persist.get("sentinella", false):
+		for q in pile:
+			for z in pile[q]: z.su = true
 	fase = "giorno"
 	if giorno > 1:
 		for e in eroi:
@@ -255,7 +286,7 @@ func _oggetti_mattina() -> void:
 func prossimo_incontro() -> String:
 	if mazzo.is_empty():
 		mescola(riserva_inc)
-		mazzo.append(riserva_inc.pop_front() if riserva_inc.size() > 0 else Incontri.elenco("s" if np() == 1 else "g")[rng.randi_range(0, 11)])
+		mazzo.append(riserva_inc.pop_front() if riserva_inc.size() > 0 else Incontri.elenco("s" if np() == 1 else "g", mondo())[rng.randi_range(0, 11)])
 	return mazzo.pop_front()
 
 func rimescola_incontro(k: String) -> void:
@@ -314,7 +345,8 @@ func testo_bott(b: Dictionary) -> String:
 
 func butta(e: Eroe, b: Dictionary) -> void:
 	e.bottini.erase(b)
-	if b.id in ["acqua", "bombaRe"]: return
+	if b.id in Dati.BOTT_X: return
+	if b.get("presto", false): return
 	if b.t: sca_tes.append(b.id)
 	else: sca_bott.append(b.id)
 
@@ -328,7 +360,7 @@ func dai_bottino(e: Eroe, b: Dictionary) -> void:
 	e.bottini.append(b)
 	dico("%s ottiene %s." % [e.nome, nome_bott(b)], e.id)
 	await ev("bottino", {"eroe": e.i, "b": b})
-	while e.peso() > 4 and not fermata:
+	while e.peso() > 4 + e.bottini.filter(func(z): return z.get("presto", false)).size() and not fermata:
 		var o := []
 		for x in e.bottini: o.append({"testo": nome_bott(x), "b": x, "sotto": testo_bott(x)})
 		var k: int = await scegli(e.i, "scarta_bottino", "%s porta troppi bottini (massimo 4): quale scarta?" % e.nome, o)
@@ -377,6 +409,14 @@ func prendi_cons(e: Eroe, n: int) -> void:
 			e.bloccati.append({"t": "ab", "k": "celle", "v": v, "di": e.i, "n": 12})
 			dico("Celle energetiche: %d." % v)
 		return
+	if e.id == "dusterg" and n in [4, 8]:
+		# Radici amare e Lama intinta si tirano subito e vanno in uno spazio Bloccato
+		var f := Dati.faccia("dusterg", n, rng.randi_range(0, 5))
+		if e.liberi_bloccati() > 0:
+			e.ab[n].dove = "bloccato"
+			e.bloccati.append({"t": "ab", "k": f[0], "v": f[1], "di": e.i, "n": n})
+			dico("%s: %d." % [e.d.ab[n][0], f[1]])
+		return
 	e.ab[n].dove = "pronto"
 
 # bottini usabili fuori dalla battaglia
@@ -385,6 +425,8 @@ func opz_bottini_fuori(e: Eroe) -> Array:
 	for b in e.bottini:
 		if b.t:
 			if b.ok and b.id == "cannocchiale" and not usato_oggi.has("cannocchiale"): o.append({"a": "bott", "b": b})
+			if b.ok and b.id == "calamaro" and not usato_oggi.has("calamaro") and mazzo.size() > 1: o.append({"a": "bott", "b": b})
+			if b.ok and b.id == "elettrosintesi" and eroi.any(func(z): return z.bottini.any(func(y): return y.t and not y.ok)): o.append({"a": "bott", "b": b})
 			continue
 		match b.id:
 			"scoperta":
@@ -397,6 +439,16 @@ func opz_bottini_fuori(e: Eroe) -> Array:
 						o.append({"a": "bott", "b": b})
 						break
 			"gemma", "mappatesoro": o.append({"a": "bott", "b": b})
+			"visore", "sensore", "canna", "diario": o.append({"a": "bott", "b": b})
+			"unguento":
+				if b.get("pf", 0) > 0 and e.hp < e.max_hp(): o.append({"a": "bott", "b": b})
+			"kelp":
+				if e.hp < e.max_hp(): o.append({"a": "bott", "b": b})
+			"mirtilli", "pesce", "desquamatore":
+				for x in eroi:
+					if x.hp < x.max_hp():
+						if b.id != "desquamatore": o.append({"a": "bott", "b": b})
+						break
 			"birratroll":
 				if e.st.hp < 6: o.append({"a": "bott", "b": b})
 	for x in o:
@@ -440,9 +492,57 @@ func usa_fuori(e: Eroe, b: Dictionary) -> void:
 			usa_bottino(e, b)
 			e.st.hp += 1
 			e.meno_hp_poi += 3
+		"calamaro":
+			usato_oggi["calamaro"] = true
+			await _guarda_due(e)
+		"sensore":
+			usa_bottino(e, b)
+			await _guarda_due(e)
+		"elettrosintesi":
+			dico("L'esplosivo elettrosintetico fa saltare tutte le serrature!")
+			butta(e, b)
+			for z in eroi:
+				for y in z.bottini:
+					if y.t and not y.ok:
+						y.ok = true
+						y.lock = 3
+						await ev("tesoro", {"eroe": z.i, "b": y})
+		"visore":
+			usa_bottino(e, b)
+			aggiungi_speciale("usp9" if mondo() == "undertow" else "sp5")
+		"diario":
+			usa_bottino(e, b)
+			mazzo.erase("usp10")
+			mazzo.push_front("usp10")
+			persist["cura_lab"] = true
+		"canna":
+			usa_bottino(e, b)
+			var vc := d6()
+			await ev("tiro", {"eroe": e.i, "dadi": [{"t": "d6", "v": vc}], "titolo": "Canna da pesca"})
+			var zc: Eroe = await scegli_eroe("cura_chi", "Chi mangia il pesce? %d PF bonus per la prossima battaglia." % vc, eroi, {"chi": e.i, "bonus": true})
+			if zc: persist["buff_%d" % zc.i] = persist.get("buff_%d" % zc.i, 0) + vc
+		"unguento":
+			var gu := cura(e, b.pf)
+			dico("Unguento di seta di ragno: %s +%d PF." % [e.nome, gu])
+			usa_bottino(e, b)
+		"kelp":
+			usa_bottino(e, b)
+			cura(e, 99 if e.hp <= 1 else 2)
+		"mirtilli", "pesce":
+			var zm: Eroe = await scegli_eroe("cura_chi", "Chi curi con %s?" % nome_bott(b), eroi, {"chi": e.i, "n": 4})
+			usa_bottino(e, b)
+			if zm: cura(zm, 3 if b.id == "mirtilli" and zm == e else 4)
 		"cannocchiale":
 			usato_oggi["cannocchiale"] = true
 			await esplora(e, 20)
+
+func _guarda_due(e: Eroe) -> void:
+	if mazzo.size() < 2: return
+	var a: String = mazzo.pop_front()
+	var b: String = mazzo.pop_front()
+	var k: int = await scegli(e.i, "mappa_scelta", "Quale Incontro mettete in cima?", [{"testo": Incontri.titolo(a), "inc": a}, {"testo": Incontri.titolo(b), "inc": b}])
+	mazzo.push_front(b if k == 0 else a)
+	mazzo.push_front(a if k == 0 else b)
 
 # ------------------------------------------------------------------ addestramento
 func addestra_tutti(n: int, sicuro: bool) -> void:
@@ -459,6 +559,20 @@ func addestra(e: Eroe, sicuro := false) -> void:
 		var k: int = await scegli(e.i, "addestra", "%s: come spendi il punto Addestramento?" % e.nome, o, {"sicuro": sicuro})
 		if k < 0: return
 		var x: Dictionary = o[k]
+		if x.has("guida"):
+			usa_bottino(e, x.guida)
+			if x.has("s"):
+				e.st[x.s] += 1
+				dico("%s: %s sale a %d." % [e.nome, "Attacco" if x.s == "att" else "Difesa", e.base(x.s) + e.st[x.s]], e.id)
+				await ev("addestra", {"eroe": e.i, "s": x.s})
+				return
+		if x.has("liv"):
+			e.ab[x.n].dove = "pronto"
+			e.ab[x.n].v = x.liv
+			if x.n == 16: e.lupa_hp += 1
+			dico("%s: %s sale al livello %d." % [e.nome, e.d.ab[x.n][0], x.liv], e.id)
+			await ev("addestra", {"eroe": e.i, "n": x.n})
+			return
 		if x.has("n"):
 			e.ab[x.n].dove = "pronto"
 			dico("%s impara %s." % [e.nome, e.d.ab[x.n][0]], e.id)
@@ -483,7 +597,27 @@ func opz_addestra(e: Eroe, esclusi: Array) -> Array:
 			var n: int = e.base(s) + e.st[s]
 			o.append({"testo": "Attacco" if s == "att" else "Difesa", "s": s, "sotto": "%d, diventa %d. Riesce al %d%%: tiri i tuoi dadi, senza Ossa." % [n, n + 1, roundi(100 * prob_addestra(e, s))]})
 	for n in e.addestrabili():
+		if e.d.ab[n][3] == "sale":
+			o += opz_lupa(e, n)
+			continue
 		o.append({"testo": e.d.ab[n][0], "n": n, "sotto": riassunto_ab(e, n)})
+	var gt: Dictionary = e.ha_bott("manualetattico")
+	if not gt.is_empty():
+		var libere := e.addestrabili()
+		for n in range(1, 17):
+			if e.ab[n].dove == "fuori" and e.d.ab[n][3] == "" and not n in libere: o.append({"testo": e.d.ab[n][0] + " (con la Guida)", "n": n, "guida": gt, "sotto": riassunto_ab(e, n), "piccolo": true})
+		for s in ["att", "dif"]:
+			if e.st[s] < 6: o.append({"testo": ("Attacco" if s == "att" else "Difesa") + " (con la Guida)", "s": s, "guida": gt, "sotto": "Sempre riuscito. Consuma la Guida.", "piccolo": true})
+	return o
+
+func opz_lupa(e: Eroe, n: int) -> Array:
+	var v: int = e.ab[n].v if e.ab[n].dove != "fuori" else 0
+	var o := []
+	if n == 16: o.append({"testo": "Lupa alfa", "n": n, "liv": v + 1, "sotto": "Nightshade: Salute %d." % (3 + v)})
+	elif v == 0:
+		o.append({"testo": "Istinto omicida: lupa feroce", "n": n, "liv": 1, "sotto": Dati.ISTINTO[1] + " Al terzo passo si cura colpendo."})
+		o.append({"testo": "Istinto omicida: lupa grigia", "n": n, "liv": 5, "sotto": Dati.ISTINTO[5]})
+	elif not v in [4, 6]: o.append({"testo": "Istinto omicida %d" % (v + 1), "n": n, "liv": v + 1, "sotto": Dati.ISTINTO[v + 1]})
 	return o
 
 static func riassunto_ab(e: Eroe, n: int) -> String:
@@ -552,12 +686,17 @@ func recupero(tutte: bool, meta: bool) -> void:
 	fase = "recupero"
 	await ev("recupero", {})
 	for e in eroi:
+		for bu in e.bottini:
+			if bu.id == "unguento": bu["pf"] = bu.get("pf", 0) + 1
+	for e in eroi:
+		var falo_ok := true
 		var fatte := []
 		var scassi := 1
 		while not fermata:
 			var o := []
 			if tutte or fatte.is_empty():
 				if not "riposa" in fatte and e.hp < e.max_hp(): o.append({"a": "riposa", "testo": "Riposa", "sotto": "Recuperi %s." % ("metà dei PF" if meta else "tutti i PF")})
+				if e.id == "dusterg" and not "riposa_lupa" in fatte and e.lupa_hp < e.lupa_max(): o.append({"a": "riposa_lupa", "testo": "Riposa Nightshade", "sotto": "La lupa recupera tutti i PF (%d su %d)." % [e.lupa_hp, e.lupa_max()]})
 				if not "cerca" in fatte and e.bottini.size() > 0: o.append({"a": "cerca", "testo": "Cerca bottini migliori", "sotto": "Scarti 1 Bottino o Tesoro e tiri 6 dadi Attacco: per ogni Ossa riveli un Bottino e ne tieni 1."})
 				if not "esplora" in fatte: o.append({"a": "esplora", "testo": "Esplora la zona", "sotto": "Tiri un D6 e riveli il primo nemico di una pila: puoi lasciarlo o metterlo in fondo."})
 			if scassi > 0:
@@ -567,6 +706,8 @@ func recupero(tutte: bool, meta: bool) -> void:
 							var s: Array = Dati.TESORI[b.id][3]
 							o.append({"a": "scassa", "b": b, "di": x, "testo": "Scassina il Tesoro" + ("" if x == e else " di " + x.nome), "sotto": testo_bott(b), "dif": s})
 			o += opz_bottini_fuori(e)
+			if persist.get("guida", false) and not usato_oggi.has("guida") and mazzo.size() > 1 and e.bottini.size() > 0: o.append({"a": "guida", "testo": "Consulta la guida Mohlnor", "sotto": "Cedi 1 Bottino o Tesoro: guardi i prossimi 2 Incontri e li riordini."})
+			if e.id == "dusterg" and falo_ok and e.ab[2].dove == "pronto" and (e.lupa_hp < e.lupa_max() or eroi.any(func(z): return z.hp < z.max_hp())): o.append({"a": "falo", "testo": "Esca e acciarino", "sotto": "Tira il dado e cura fino a 3 PF a un Gearloc o a Nightshade."})
 			if np() > 1:
 				for b in e.bottini: o.append({"a": "dai", "b": b, "testo": "Dai a un compagno: " + nome_bott(b), "sotto": testo_bott(b), "piccolo": true})
 			o.append({"a": "fine", "testo": "Fine del Recupero", "sotto": "" if (tutte or not fatte.is_empty()) else "Non hai ancora scelto la tua opzione."})
@@ -579,6 +720,31 @@ func recupero(tutte: bool, meta: bool) -> void:
 					fatte.append("riposa")
 					var g := cura(e, int(ceil((e.max_hp() - e.hp) / 2.0)) if meta else 99)
 					dico("%s riposa: +%d PF." % [e.nome, g], e.id)
+				"guida":
+					usato_oggi["guida"] = true
+					var og := []
+					for x in e.bottini: og.append({"testo": nome_bott(x), "b": x, "sotto": testo_bott(x)})
+					var kg: int = await scegli(e.i, "scarta_bottino", "%s: che cosa dai alla guida?" % e.nome, og)
+					if kg >= 0:
+						butta(e, og[kg].b)
+						await _guarda_due(e)
+				"riposa_lupa":
+					fatte.append("riposa_lupa")
+					e.lupa_hp = e.lupa_max()
+					dico("Nightshade riposa.", e.id)
+				"falo":
+					falo_ok = false
+					var fi := rng.randi_range(0, 5)
+					var fv: int = Dati.faccia("dusterg", 2, fi)[1]
+					await ev("tiro", {"eroe": e.i, "dadi": [{"t": "ab", "n": 2, "f": fi, "v": fv}], "titolo": "Esca e acciarino"})
+					var fo := []
+					for z in eroi: if z.hp < z.max_hp(): fo.append({"testo": z.nome, "eroe": z.i, "sotto": "%d/%d PF" % [z.hp, z.max_hp()]})
+					if e.lupa_hp < e.lupa_max(): fo.append({"testo": "Nightshade", "lupa": true, "sotto": "%d/%d PF" % [e.lupa_hp, e.lupa_max()]})
+					var fk: int = await scegli(e.i, "falo", "Chi si scalda al fuoco? %d PF" % fv, fo, {"n": fv})
+					if fk >= 0:
+						if fo[fk].has("lupa"): e.lupa_hp = mini(e.lupa_max(), e.lupa_hp + fv)
+						else: cura(eroi[fo[fk].eroe], fv)
+						dico("%s recupera al fuoco." % fo[fk].testo)
 				"cerca":
 					fatte.append("cerca")
 					await cerca_bottini(e)
@@ -615,6 +781,7 @@ func cerca_bottini(e: Eroe) -> void:
 		var v: int = tira(Dati.D_ATT)
 		dadi.append({"t": "att", "v": v})
 		if v == 0: n += 1
+	if not e.ha_bott("mercante").is_empty(): n += 2
 	await ev("tiro", {"eroe": e.i, "dadi": dadi, "titolo": "Cerca bottini"})
 	if n == 0:
 		dico("%s cerca, ma non trova niente." % e.nome, e.id)
@@ -756,6 +923,11 @@ func _aiuti_scasso(e: Eroe, tr: Array, tipo: String, serve: int) -> Array:
 	var o := []
 	var g: Dictionary = e.ha_bott("grimaldello")
 	if not g.is_empty() and serve <= 4: o.append({"b": g, "di": e, "piu": 99})
+	var ds: Dictionary = e.ha_bott("desquamatore")
+	if not ds.is_empty() and serve <= 4: o.append({"b": ds, "di": e, "piu": 99})
+	for x in eroi:
+		var pi: Dictionary = x.ha_bott("pipa")
+		if not pi.is_empty(): o.append({"b": pi, "di": x, "piu": 98})
 	if l.size() > 0:
 		for x in eroi:
 			for idb in ["multiuso", "palanchino", "martello"]:
@@ -772,6 +944,10 @@ func _aiuti_scasso(e: Eroe, tr: Array, tipo: String, serve: int) -> Array:
 	if k < 0 or o[k].piu == 0: return []
 	usa_bottino(o[k].di, o[k].b)
 	if o[k].piu == 99: return ["grimaldello"]
+	if o[k].piu == 98:
+		var vp := d6()
+		await ev("tiro", {"eroe": e.i, "dadi": [{"t": "d6", "v": vp}], "titolo": "Pipa di mecalabash"})
+		return ["pipa"] if vp >= serve else []
 	return l
 
 # ------------------------------------------------------------------ Freccette pericolose
@@ -889,4 +1065,6 @@ func crea_fila(punti: int, x := {}) -> Array:
 func rimetti(idn: String) -> void:
 	# nemico non sconfitto: in fondo alla sua pila
 	var n := Dati.nemico(idn)
-	if n.pt > 0: pile[n.pt].append({"id": idn, "su": false})
+	if n.tipo in ["krelln", "mech"]:
+		if n.pt > 0: pile[n.tipo].append({"id": idn, "su": false})
+	elif n.pt > 0: pile[n.pt].append({"id": idn, "su": false})

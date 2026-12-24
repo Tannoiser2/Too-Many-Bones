@@ -20,7 +20,7 @@ func _init() -> void:
 	for i in n:
 		var t: String = Dati.ORDINE_T[i % 7] if tir == "tutti" else tir
 		var p := Partita.new()
-		p.prepara({"seme": int(a.get("seme", "1000")) + i, "eroi": lista, "posti": lista.map(func(z): return "ia"), "tiranno": t, "livello": int(a.get("livello", "0")), "tattica": a.get("tattica", "0") == "1"})
+		p.prepara({"seme": int(a.get("seme", "1000")) + i, "eroi": lista, "posti": lista.map(func(z): return "ia"), "tiranno": t, "livello": int(a.get("livello", "0")), "tattica": a.get("tattica", "0") == "1", "mondo": a.get("mondo", "undertow" if Dati.TIRANNI[t].get("set", "") == "u" else "base")})
 		p.ia.budget = int(a.get("budget", "0"))
 		if a.has("margine"): p.ia.par["margine"] = int(a.margine)
 		if a.has("nom"): p.ia.par["nom"] = int(a.nom)

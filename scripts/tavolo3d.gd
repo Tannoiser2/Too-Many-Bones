@@ -313,13 +313,13 @@ func _contorno(u: Unita, d: Dictionary) -> void:
 
 func _iniziativa(b: Battaglia) -> void:
 	for c in radice_i.get_children(): c.free()
-	var l := b.ini.filter(func(u): return u.vivo and u.pos >= 0)
-	var n := l.size()
+	var l = b.ini.filter(func(u): return u.vivo and u.pos >= 0)
+	var n = l.size()
 	if n == 0: return
 	var passo := minf(1.12, 10.3 / n)
 	for k in n:
 		var u: Unita = l[k]
-		var z := 2.45 + passo * k - PROF / 2
+		var z = 2.45 + passo * k - PROF / 2
 		var g := gettone(_texture_u(u), minf(0.50, passo * 0.46), 0.08, Color("ffd24a") if u == b.attuale else Color("171310"))
 		g.position = Vector3(14.21 - LARG / 2, 0, z)
 		if u == b.attuale:

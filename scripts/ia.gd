@@ -67,15 +67,15 @@ func _candidati(t: TurnoEroe) -> Array:
 	return r.slice(0, 11)
 
 func _simula(t: TurnoEroe, c: Dictionary, sm: int) -> float:
-	var b2 := copia(p.batt, sm)
-	var p2 := b2.p
+	var b2 = copia(p.batt, sm)
+	var p2 = b2.p
 	var e2: Eroe = p2.eroi[t.e.i]
 	p2.ia.piano = c.duplicate()
 	p2.ia.piano["eroe"] = e2.i
 	p2.ia.piano["round"] = b2.round_n
 	var t2 := TurnoEroe.new(b2, e2)
 	t2.gratis_mosse = t.gratis_mosse
-	var r0 := b2.round_n
+	var r0 = b2.round_n
 	await t2.corpo()
 	await b2._passa(e2.u)
 	await b2._turni()
@@ -100,16 +100,19 @@ func _simula(t: TurnoEroe, c: Dictionary, sm: int) -> float:
 
 func _sciogli(b: Battaglia) -> void:
 	# rompe i riferimenti circolari, altrimenti le copie resterebbero in memoria
-	var q := b.p
+	var q = b.p
 	for e in q.eroi:
 		e.u = null
+		e.lupa = null
 		e.bers = null
 	for u in b.unita + b.ini:
 		u.e = null
+		u.di_chi = null
 		u.ferito_da = []
 		u.attaccato_da = []
 	b.unita = []
 	b.ini = []
+	b.dadi_t = []
 	b.x = {}
 	q.batt = null
 	q.ia.p = null
@@ -117,7 +120,7 @@ func _sciogli(b: Battaglia) -> void:
 	b.p = null
 
 static func copia(b: Battaglia, sm: int) -> Battaglia:
-	var p1 := b.p
+	var p1 = b.p
 	var q := Partita.new()
 	q.cfg = p1.cfg.duplicate()
 	q.cfg["posti"] = p1.cfg.posti.map(func(_z): return "ia")
@@ -140,31 +143,40 @@ static func copia(b: Battaglia, sm: int) -> Battaglia:
 	var mu := {}
 	for e in p1.eroi:
 		var n := Eroe.new()
-		for k in ["id", "i", "d", "nome", "hp", "piu", "buff", "granate", "asce", "morti", "ko", "es_att", "es_dif", "mod_att", "furia", "furia_n", "dex", "mossa_gratis", "bp_usato", "ascia_usata", "tirato", "birra_turni"]: n.set(k, e.get(k))
-		for k in ["st", "ab", "attivi", "bloccati", "bp", "bottini", "tolti", "furia_usati", "usati_batt"]: n.set(k, e.get(k).duplicate(true))
+		for k in ["id", "i", "d", "nome", "hp", "piu", "buff", "granate", "asce", "morti", "ko", "es_att", "es_dif", "mod_att", "furia", "furia_n", "dex", "mossa_gratis", "bp_usato", "ascia_usata", "tirato", "birra_turni", "bis", "lupa_hp", "lupa_giu", "artiglio", "nido", "intinta"]: n.set(k, e.get(k))
+		for k in ["st", "ab", "attivi", "bloccati", "bp", "bottini", "tolti", "furia_usati", "usati_batt", "prep", "acqua_batt"]: n.set(k, e.get(k).duplicate(true))
 		q.eroi.append(n)
-	var c := Battaglia.new()
+	var c = Battaglia.new()
 	c.p = q
 	q.batt = c
-	var tutte := b.unita.duplicate()
+	var tutte = b.unita.duplicate()
 	for u in b.ini:
 		if not u in tutte: tutte.append(u)
 	for u in tutte:
 		var w := Unita.new()
-		for k in ["id", "lato", "nome", "b", "chip", "pos", "corsia", "hp", "hpmax", "att", "dif", "forma", "inerte", "tiranno", "trono", "richiami", "rinato", "ispirato", "mod_att", "trappola", "ignorati", "persi", "vivo"]: w.set(k, u.get(k))
+		for k in ["id", "lato", "nome", "b", "chip", "pos", "corsia", "hp", "hpmax", "att", "dif", "forma", "inerte", "tiranno", "trono", "richiami", "rinato", "ispirato", "mod_att", "trappola", "ignorati", "persi", "vivo", "senza_ini", "senza_conta", "fuori_conto", "dado_t", "coperto"]: w.set(k, u.get(k))
 		w.eff = u.eff.duplicate(true)
 		w.difese = u.difese.duplicate()
 		w.azz = u.azz.duplicate(true)
 		if u.e: w.e = q.eroi[u.e.i]
+		if u.di_chi: w.di_chi = q.eroi[u.di_chi.i]
 		mu[u] = w
 	for u in b.unita: c.unita.append(mu[u])
 	for u in b.ini: c.ini.append(mu[u])
 	for e in p1.eroi:
 		if e.u and mu.has(e.u): q.eroi[e.i].u = mu[e.u]
 		if e.bers and mu.has(e.bers): q.eroi[e.i].bers = mu[e.bers]
+		if e.lupa and mu.has(e.lupa): q.eroi[e.i].lupa = mu[e.lupa]
 	c.x = b.x.duplicate()
-	for k in ["alleato_u", "gol_u"]:
-		if c.x.has(k): c.x[k] = mu.get(b.x[k], b.x[k])
+	for k in ["alleato_u", "gol_u", "guardia", "masso", "amalgama", "alleato_bu"]:
+		if c.x.has(k) and c.x[k] != null: c.x[k] = mu.get(b.x[k], b.x[k])
+	for k in c.x:
+		if c.x[k] is Array: c.x[k] = c.x[k].duplicate()
+	c.terreno = b.terreno
+	c.relitti = b.relitti.duplicate()
+	c.dadi_bott = b.dadi_bott.duplicate()
+	c.bombe = b.bombe.duplicate(true)
+	for u in b.dadi_t: c.dadi_t.append(mu.get(u, u))
 	c.fila = b.fila.duplicate(true)
 	c.ix = b.ix
 	c.round_n = b.round_n
@@ -187,10 +199,15 @@ const CRESCITA := {
 "boomer": ["hp", "att", "des", "hp", "att", "hp", "des", "att", "hp", "dif", "att", "des", "hp", "dif", "5", "13", "7", "14", "9", "6", "10", "15"],
 "picket": ["des", "1", "2", "hp", "5", "des", "hp", "11", "12", "dif", "hp", "16", "des", "dif", "hp", "9", "13", "3"],
 "patches": ["des", "hp", "hp", "1", "dif", "hp", "6", "des", "dif", "hp", "2", "7", "att", "des", "hp", "9", "5", "14", "3", "11", "16"],
-"tantrum": ["hp", "des", "att", "hp", "att", "des", "hp", "att", "des", "hp", "att", "7", "dif", "hp", "2", "10", "11", "6", "9", "3", "15", "14"]}
+"tantrum": ["hp", "des", "att", "hp", "att", "des", "hp", "att", "des", "hp", "att", "7", "dif", "hp", "2", "10", "11", "6", "9", "3", "15", "14"],
+"stanza": ["des", "7", "att", "des", "hp", "13", "10", "des", "att", "hp", "3", "4", "dif", "hp", "14", "15", "des", "att", "hp"],
+"dusterg": ["hp", "hp", "1", "des", "att", "5", "6", "hp", "14", "7", "att", "15", "16", "des", "12", "16", "12", "hp", "9", "16", "dif", "10", "11"]}
 
 # scelta preferita negli Incontri: [1-2 Gearloc, 3-4 Gearloc]
-const SCELTE := {"sp1": [0, 0], "sp2": [0, 0], "sp3": [0, 0], "sp4": [0, 1], "sp5": [1, 1], "sp6": [1, 1], "g1": [1, 1], "g2": [1, 1], "g3": [1, 1], "g4": [0, 0], "g5": [0, 0], "g6": [1, 1], "g7": [0, 0], "g8": [1, 1], "g9": [0, 0], "g11": [0, 0], "g12": [1, 1], "g13": [0, 0], "g14": [0, 0], "g15": [0, 0], "g16": [1, 1], "g17": [0, 0], "g18": [1, 1], "g19": [0, 0], "g20": [0, 0], "g21": [1, 1], "g22": [1, 1], "g23": [0, 1], "g24": [1, 0], "g26": [1, 1], "s1": [1, 1], "s2": [0, 0], "s3": [0, 0], "s4": [0, 0], "s5": [0, 0], "s6": [1, 1], "s7": [1, 1], "s8": [1, 1], "s9": [0, 0], "s10": [0, 0], "s11": [1, 1], "s12": [1, 1], "nom1": [0, 0], "drellen1": [1, 1], "re1": [0, 1], "gend2": [0, 1], "marrow2": [0, 1], "duster1": [1, 1], "duster3": [0, 0]}
+const SCELTE := {"sp1": [0, 0], "sp2": [0, 0], "sp3": [0, 0], "sp4": [0, 1], "sp5": [1, 1], "sp6": [1, 1], "g1": [1, 1], "g2": [1, 1], "g3": [1, 1], "g4": [0, 0], "g5": [0, 0], "g6": [1, 1], "g7": [0, 0], "g8": [1, 1], "g9": [0, 0], "g11": [0, 0], "g12": [1, 1], "g13": [0, 0], "g14": [0, 0], "g15": [0, 0], "g16": [1, 1], "g17": [0, 0], "g18": [1, 1], "g19": [0, 0], "g20": [0, 0], "g21": [1, 1], "g22": [1, 1], "g23": [0, 1], "g24": [1, 0], "g26": [1, 1], "s1": [1, 1], "s2": [0, 0], "s3": [0, 0], "s4": [0, 0], "s5": [0, 0], "s6": [1, 1], "s7": [1, 1], "s8": [1, 1], "s9": [0, 0], "s10": [0, 0], "s11": [1, 1], "s12": [1, 1], "nom1": [0, 0], "drellen1": [1, 1], "re1": [0, 1], "gend2": [0, 1], "marrow2": [0, 1], "duster1": [1, 1], "duster3": [0, 0],
+"usp1": [0, 0], "usp2": [1, 1], "usp3": [0, 0], "usp4": [1, 1], "usp5": [1, 1], "usp6": [0, 0], "usp7": [0, 0], "usp8": [0, 0], "usp9": [1, 1], "usp10": [1, 1], "usp11": [1, 1], "usp12": [1, 1], "usp14": [1, 1],
+"u1": [1, 1], "u3": [1, 1], "u4": [0, 1], "u7": [0, 0], "u9": [1, 1], "u10": [1, 0], "u11": [0, 0], "u13": [0, 0], "u14": [1, 1], "u15": [1, 1], "u16": [1, 1], "u17": [1, 1], "u19": [1, 1], "u20": [1, 1], "u22": [0, 0], "u23": [1, 1], "u28": [1, 1],
+"v1": [0, 0], "v2": [0, 0], "v3": [1, 1], "v4": [1, 1], "v6": [1, 1], "v7": [1, 1], "v8": [1, 1], "v9": [1, 1], "v11": [0, 0], "v12": [0, 0], "barn1": [1, 1], "volk2": [0, 0], "nob1": [1, 1], "nob2": [1, 1]}
 
 func decidi(r: Dictionary) -> Array:
 	var v := []
@@ -207,7 +224,7 @@ func eroe(r: Dictionary) -> Eroe: return p.eroi[r.chi] if r.chi >= 0 else p.eroi
 func minaccia(w: Unita) -> float:
 	if w.inerte: return 0.6
 	var m := float(p.batt.dadi_att(w)) * (int(w.b.mira) if str(w.b.mira).is_valid_int() else 1)
-	if w.b.att < 0: m += 1.0
+	if w.b.get("att", 0) < 0: m += 1.0
 	for a in w.b.ab:
 		if w.eff.has("disabile"): break
 		var q := 1.0 if a[2] == 0 else 0.4
@@ -217,9 +234,11 @@ func minaccia(w: Unita) -> float:
 			"dispetto", "corrosivo": m += 0.4
 			"indebolisci", "stordisci": m += 0.7 * a[1] if a[0] == "indebolisci" else 1.0
 			"ispira": m += 0.8
-			"razzia": m += 0.3
+			"razzia", "sangue", "scossa", "branco", "cieco": m += 0.5
+			"detona": m += 0.4
 	if w.eff.has("stordito"): m *= 0.7
 	if w.tiranno: m += 2.5
+	if p.batt.x.has("guardia") and p.batt.x.guardia == w: m += 7.0
 	return maxf(0.4, m)
 
 func danno_eff(w: Unita, d: float, vero := false) -> float:
@@ -230,6 +249,7 @@ func danno_eff(w: Unita, d: float, vero := false) -> float:
 	if w.eff.has("argento") and not vero: return 0.0
 	if w.b.get("id", "") == "drellen" and p.batt.nemici().filter(func(z): return z != w and z.b.get("tipo", "") == "palude").size() > 0: return 0.0
 	d = maxf(0.0, d)
+	if w.ha("schiva") and not vero: d *= 0.3
 	if w.ha("tempra"): d = minf(maxf(0.0, 1.0 - w.persi), d)
 	return minf(d, w.hp)
 
@@ -246,20 +266,20 @@ func val_danno(w: Unita, d: float, vero := false) -> float:
 func pericolo(e: Eroe) -> float:
 	# Danni attesi contro questo Gearloc nel prossimo giro
 	var t := 0.0
-	var b := p.batt
+	var b = p.batt
 	for w in b.nemici():
 		if w.inerte or w.eff.has("stordito"): continue
-		var d := b.dadi_att(w)
+		var d = b.dadi_att(w)
 		if w.forma == "d":
 			var n := float(b.gruppo().size())
 			var q := 1.0 / n
-			var ord := b._ordina(w, b.gruppo(), "f" if w.b.mira == "f" else "w")
+			var ord = b._ordina(w, b.gruppo(), "f" if w.b.mira == "f" else "w")
 			var quanti := int(w.b.mira) if str(w.b.mira).is_valid_int() else 1
 			if ord.find(e.u) < quanti: q = 0.9
 			else: q *= 0.3
 			t += d * q
 		else:
-			var ds := Battaglia.dist(w.pos, e.u.pos)
+			var ds = Battaglia.dist(w.pos, e.u.pos)
 			if ds <= 1: t += d
 			elif ds <= 3: t += d * 0.5
 	return t
@@ -285,7 +305,7 @@ func dadi_utili(e: Eroe) -> Dictionary:
 	return {"att": e.att_tot(p.batt.x.get("no_dado_att", false)), "dif": e.dif_disp()}
 
 func val_posizione(e: Eroe, q: int, costo: int) -> float:
-	var b := p.batt
+	var b = p.batt
 	var dex := e.dex - costo
 	if dex < 0: return -9.0
 	var du := dadi_utili(e)
@@ -296,6 +316,9 @@ func val_posizione(e: Eroe, q: int, costo: int) -> float:
 		best = maxf(best, val_danno(w, d) + (0.4 if w.eff.has("scherno") else 0.0))
 		if e.id == "picket" and e.ossa() >= 1: best += 0.15
 	var v := best
+	for bo in b.bombe:
+		if bo.pos == q or Battaglia.adiac(bo.pos, q): v -= 1.5
+	if b.x.get("frecce_pos", -1) == q: v += 0.6
 	v += maxi(0, dex - du.att) * 0.35
 	# vicinanza ai nemici: rischio
 	var p0 := e.u.pos
@@ -347,7 +370,7 @@ func voto(r: Dictionary, o: Dictionary, k: int) -> float:
 		"piazza":
 			var v := 0.0
 			for w3 in p.batt.nemici():
-				var ds := Battaglia.dist(o.pos, w3.pos)
+				var ds = Battaglia.dist(o.pos, w3.pos)
 				if e.d.forma == "m": v += (1.0 if ds == 1 else 0.0) * (0.6 if e.id != "patches" else 0.1) - ds * 0.02
 				else: v += ds * 0.1
 			return v
@@ -360,7 +383,7 @@ func voto(r: Dictionary, o: Dictionary, k: int) -> float:
 		"sposta":
 			var v2 := 0.0
 			for w4 in p.batt.nemici():
-				var d2 := Battaglia.dist(o.pos, w4.pos)
+				var d2 = Battaglia.dist(o.pos, w4.pos)
 				if e.d.forma == "m" and not e.hp <= 1: v2 += (1.0 if d2 == 1 else 0.0) * val_danno(w4, 2)
 				else: v2 += d2 * 0.1
 			return v2
@@ -368,6 +391,25 @@ func voto(r: Dictionary, o: Dictionary, k: int) -> float:
 			var w5 := _u(o.u)
 			if w5.lato == "n": return 1.0 if r.x.get("doppio", false) else -0.5
 			return val_cura(w5.e, 3) if r.x.get("doppio", false) and w5.e else 0.0
+		"canzoni": return _canto(e, o)
+		"scossa": return -float(CRESCITA[e.id].find(str(o.n)) < 6)
+		"lab": return (1.0 if p.eroi.all(func(z): return z.hp >= z.max_hp()) and p.giorno >= 6 and p.np() >= 3 else -1.0) if k == 0 else 0.0
+		"apnea": return (1.0 if e.hp - r.x.costo >= 4 else -1.0) if k == 0 else 0.0
+		"apnea_quanto": return o.pr * (o.b + 1.4 * o.t)
+		"arpioni": return 1.0 if o.n == mini(3, r.x.restano) else 0.0
+		"bot_ancora": return (1.0 if r.x.giro < 2 else -1.0) if k == 0 else 0.0
+		"tifone":
+			match o.a:
+				"ab": return 1.0
+				"hp": return 0.9 if p.eroi[o.e].hp > 3 else 0.2
+			return 1.6 - _val_bott(o.b)
+		"scambia_bott", "catapulta":
+			if k == 0: return 0.0
+			return 0.8 - _val_bott(o.b) if o.has("b") else -1.0
+		"falo":
+			if o.has("lupa"): return minf(r.x.n, e.lupa_max() - e.lupa_hp) * 0.6
+			return val_cura(p.eroi[o.eroe], r.x.n)
+		"gadget": return {"cura": 1.0 if e.hp <= 2 else 0.1, "danno": 0.6, "muovi": 0.0}[o.g]
 		"doppio", "risposta": return 1.0 - k * 0.1 if not (r.chiave == "risposta" and k == r.opz.size() - 1) else -1.0
 		"togli":
 			return -o.s.v * (1.5 if o.s.k in ["difa", "buff", "duro", "fumo"] else 1.0)
@@ -386,7 +428,7 @@ func voto(r: Dictionary, o: Dictionary, k: int) -> float:
 		"rilancia": return 1.0 if o.testo.contains("Ossa") else 0.0
 		"recupera_dado": return 1.0 if o.has("n") else 0.5
 		"dado_extra": return _val_dado(e, o, {"att": 0, "dif": 0})
-		"consumabile": return {"boomer": {12: 1.2, 16: 1.0}, "picket": {4: 0.5, 8: 1.0}, "patches": {4: 1.0, 8: 1.1, 12: 0.8 if e.ab[11].dove != "fuori" else 0.1}, "tantrum": {8: 1.0, 12: 0.8}}[e.id].get(o.n, 0.0)
+		"consumabile": return {"boomer": {12: 1.2, 16: 1.0}, "picket": {4: 0.5, 8: 1.0}, "patches": {4: 1.0, 8: 1.1, 12: 0.8 if e.ab[11].dove != "fuori" else 0.1}, "tantrum": {8: 1.0, 12: 0.8}, "stanza": {12: 0.8, 16: 1.0}, "dusterg": {4: 0.8, 8: 1.0}}[e.id].get(o.n, 0.0)
 		"scarta_bottino": return -_val_bott(o.b)
 		"cedi": return -_val_bott(o.b)
 		"tieni_bottino": return _val_bott(o.b)
@@ -467,8 +509,84 @@ func _turno(e: Eroe, o: Dictionary) -> float:
 			return 2.0 + v if v > 0.15 + 0.05 * o.passi else -1.0
 	return _libera(e, o)
 
+## quanto vale una sezione di una canzone, adesso
+func _val_canto(e: Eroe, n: int, sez: int) -> float:
+	if sez < 1 or sez > Dati.CANZONI[n].size(): return 0.0
+	var b := p.batt
+	var c: Array = Dati.CANZONI[n][sez - 1]
+	var v: int = c[1]
+	var nem := b.nemici().filter(func(w): return not w.inerte)
+	var am := b.eroi_vivi()
+	var bl := bers_da(e, e.u.pos)
+	match c[0]:
+		"mov": return 0.15 * v
+		"des": return 0.75 * v if c[2] == "S" else 0.55 * v * am.size()
+		"ossa": return 0.35 if c[2] == "S" else 0.3 * am.size()
+		"frena": return 0.12 * v * nem.filter(func(w): return w.forma == "m").size()
+		"danno":
+			var t := 0.0
+			if c[2] == "T":
+				for w in bl: t = maxf(t, val_danno(w, v, true))
+				return t
+			for w in nem: t += val_danno(w, v, true)
+			if c[2] == "A":
+				for z in am: t -= 0.5 if z.hp > 2 else 2.5
+			return t
+		"cura":
+			var t2 := 0.0
+			for z in am: t2 += maxf(0.0, val_cura(z, v))
+			if c[2] == "A":
+				for w in nem: t2 -= 0.3 * mini(v, w.hpmax - w.hp)
+			return t2
+		"rian": return 3.0 * v if p.eroi.any(func(z): return z.ko) else 0.0
+		"disab", "stord":
+			var t3 := 0.0
+			for w in bl:
+				if w.lato == "n" and w.b.get("pt", 0) in [1, 3, 5] and w.b.pt <= v and w.b.get("tipo", "") != "mech" : t3 = maxf(t3, minaccia(w) * (0.6 if c[0] == "stord" else 0.3))
+			return t3
+		"trance":
+			var t4 := 0.0
+			for w in nem:
+				if w.b.get("pt", 0) in range(1, v + 1) and nem.size() > 1: t4 = maxf(t4, b.dadi_att(w) * 0.8)
+			return t4
+		"buff": return 0.7 * v if c[2] == "S" else 0.6 * v * am.size()
+		"dif": return 0.6
+		"bis": return 2.0
+		"ferma": return 0.4 if b.fila.size() > 0 else 0.0
+		"scarica": return 0.0 if b.fila.is_empty() else 0.3
+		"inciampa": return 0.15 * v * nem.size() - (0.3 if c[2] == "A" else 0.0)
+	return 0.1
+
+func _canto(e: Eroe, o: Dictionary) -> float:
+	var costo := 0.5 if e.dex <= 2 else 0.35
+	match o.c:
+		"fine": return 0.0
+		"basta": return 0.05
+		"pausa": return 0.12 + 0.1 * _val_canto(e, o.n, 1)
+		"avanza": return _val_canto(e, o.n, o.s.v + 1) + 0.25 * _val_canto(e, o.n, o.s.v + 2) + 0.1 - costo
+		"attacco": return 0.8 * _val_canto(e, o.n, 1) + 0.35 * _val_canto(e, o.n, 2) + 0.15 * _val_canto(e, o.n, 3) - costo
+		"nuova":
+			var perde := 0.0
+			for z in e.prep: if z.n == o.n: perde = 0.3 * z.v
+			return 0.8 * _val_canto(e, o.n, 1) + 0.35 * _val_canto(e, o.n, 2) + 0.15 * _val_canto(e, o.n, 3) - costo - perde
+	return 0.0
+
 func _libera(e: Eroe, o: Dictionary) -> float:
 	match o.a:
+		"attivo_u":
+			match o.s.k:
+				"nebbia": return 2.4 if e.tirato and pericolo(e) - e.difesa() >= maxi(2, e.hp - 1) else -1.0
+				"intinta": return 2.6 if e.dex >= 1 and bers_da(e, e.u.pos).any(func(w): return w.lato == "n" and w.hp >= 3 and w.b.get("tipo", "") != "mech") else -1.0
+				"preda": return 1.8
+				"feroce": return 3.0
+			return -1.0
+		"raccogli": return 2.3
+		"piastra": return 2.6
+		"entra_lab": return 9.0
+		"pannello": return 1.2 if e.dex >= 3 else -1.0
+		"scaglia_ab": return 2.4
+		"ripara_r": return 1.6 if p.batt.relitti.size() >= 4 else -1.0
+		"tuffo": return 9.0
 		"libera", "attivo":
 			if o.a == "attivo" and o.s.k == "rush":
 				# Carica: solo per raggiungere un nemico
@@ -485,6 +603,31 @@ func _libera(e: Eroe, o: Dictionary) -> float:
 		"bott":
 			var fer := e.max_hp() - e.hp
 			match o.b.id:
+				"scarponi": return -1.0
+				"caviale": return 2.2 if p.batt.round_n == 1 and fer >= 1 else -1.0
+				"fili": return 2.0 if p.batt.round_n == 1 and (p.batt.tir != null or p.batt.nemici().size() >= 3) else -1.0
+				"banane": return 1.9 if fer >= mini(5, p.batt.round_n) and e.hp <= 2 else -1.0
+				"kelp": return 2.1 if e.hp <= 1 and fer >= 2 else -1.0
+				"unguento": return 1.9 if e.hp <= 2 and o.b.get("pf", 0) >= 2 else -1.0
+				"mirtilli": return 1.9 if (fer >= 3 and e.hp <= 2) or p.batt.eroi_vivi().any(func(z): return z != e and z.hp <= 2 and Battaglia.adiac(z.u.pos, e.u.pos) and z.max_hp() - z.hp >= 3) else -1.0
+				"desquamatore": return 1.4 if pericolo(e) - e.difesa() >= e.hp else -1.0
+				"lancia", "lama": return 1.6
+				"arpione": return 1.7 if p.batt.nemici().any(func(w): return w.b.get("tipo", "") == "krelln") else -1.0
+				"rete": return 1.9 if p.batt.nemici().any(func(w): return w.b.get("pt", 0) == 5 and w.hp >= 4) and p.batt.round_n <= 3 else -1.0
+				"nido": return 1.7 if e.hp <= 2 and fer >= 2 else -1.0
+				"alga": return 1.8 if e.u.eff.has("stordito") or e.u.eff.has("sangue") or e.u.eff.get("veleno", 0) >= 2 else -1.0
+				"mechrotto": return 1.5 if e.dex <= 2 and e.pronti().size() + e.att_tot() + e.dif_disp() >= e.dex + 2 else -1.0
+				"defibrillatore": return 2.4
+				"freccebomba": return 1.8 if p.batt.nemici().size() >= 2 else -1.0
+				"soffiata": return 1.6 if p.batt.nemici().any(func(w): return w.b.get("pt", 0) >= 5 and w.hp >= 5) else -1.0
+				"bombarotta": return 1.3
+				"occhio", "corona", "cervello": return 1.6 if not e.tirato else -1.0
+				"perla": return 1.8
+				"elettrosintesi": return 1.8 if p.batt.nemici().filter(func(w): return w.b.get("tipo", "") in ["krelln", "mech"]).size() >= 2 else -1.0
+				"gadget": return 0.8
+				"laccio": return -1.0
+				"catrame": return 1.5 if p.batt.relitti.size() >= 4 else -1.0
+				"cella": return -1.0
 				"carnepalude": return 2.0 if fer >= 5 or e.hp <= 2 else -1.0
 				"bacche": return 2.0 if fer >= 3 and e.hp <= 3 else -1.0
 				"erbe": return 1.8 if e.hp <= 2 else -1.0
@@ -503,7 +646,7 @@ func _libera(e: Eroe, o: Dictionary) -> float:
 	return -1.0
 
 func _val_dado(e: Eroe, o: Dictionary, gia: Dictionary) -> float:
-	var b := p.batt
+	var b = p.batt
 	if o.t == "att":
 		var n: int = gia.att
 		if e.bers == null: return -1.0
@@ -517,7 +660,7 @@ func _val_dado(e: Eroe, o: Dictionary, gia: Dictionary) -> float:
 		if e.id == "picket": v2 = maxf(v2, 0.55) + 0.1
 		return v2 + 0.14
 	var f := Dati.faccia(e.id, o.n, 4)
-	var nn := b.nemici().filter(func(w): return not w.inerte)
+	var nn = b.nemici().filter(func(w): return not w.inerte)
 	var md := 0.0
 	var alto := 0.0
 	for w in nn:
@@ -529,6 +672,29 @@ func _val_dado(e: Eroe, o: Dictionary, gia: Dictionary) -> float:
 		fer = maxf(fer, val_cura(c, 3))
 		per_tot = maxf(per_tot, pericolo(c) - c.difesa())
 	match f[0]:
+		"fuoco":
+			var serve := 0
+			for z in range(1, 17):
+				if Dati.CANZONI.has(z) and e.ab[z].dove in ["pronto", "attivo"]: serve += 1
+			if o.n == 16: return 0.9 if serve > 0 and e.ritmo() < 7 else -1.0
+			return 0.35 if serve > 1 and e.ritmo() < 4 and b.round_n <= 2 else -1.0
+		"infetta": return val_danno(e.bers, 1.0) + 0.6 if e.bers and e.bers.b.get("tipo", "") != "mech" else -1.0
+		"elettro": return val_danno(e.bers, 1.0) + 0.5 if e.bers else -1.0
+		"fende": return val_danno(e.bers, 1.4, true) + 0.3 if e.bers else -1.0
+		"taglio": return val_danno(e.bers, 0.6) + (0.7 if e.bers.hp >= 3 and not e.bers.eff.has("sangue") and e.bers.b.get("tipo", "") != "mech" else 0.0) if e.bers else -1.0
+		"vibro": return val_danno(e.bers, 2.0) + 0.3 if e.bers else -1.0
+		"lancio":
+			var ml := 0.0
+			for w3 in nn:
+				if not Battaglia.adiac(w3.pos, e.u.pos): ml = maxf(ml, val_danno(w3, 1.6))
+			return ml + 0.2 if ml > 0.0 else -1.0
+		"curas": return 1.5 if e.hp <= 2 and e.att_k("finta") == 0 and e.liberi_attivi() > 0 else (0.7 if e.liberi_attivi() > 0 else -1.0)
+		"nebbia": return minf(1.6, 0.5 + maxf(0.0, pericolo(e) - e.difesa()) * 0.4)
+		"bracc": return 0.8 if e.liberi_attivi() > 0 else -1.0
+		"emp": return 0.8 if nn.any(func(w): return w.b.get("ab", []).size() > 0 and w.b.get("pt", 0) in [1, 3, 5] and not w.eff.has("disabile")) else -1.0
+		"cellad": return 0.5 if e.liberi_attivi() > 0 else -1.0
+		"preda": return 0.7
+		"feroce": return 0.9
 		"el", "cas", "mic": return 0.95 if e.granate < 3 and e.blocc(f[0]) == 0 and e.liberi_bloccati() > 0 else -1.0
 		"fr":
 			var m := 0.0
@@ -620,7 +786,7 @@ func _molti(r: Dictionary) -> Array:
 
 # ------------------------------------------------------------------ uso dei dadi
 func _risolvi(e: Eroe, o: Dictionary) -> float:
-	var b := p.batt
+	var b = p.batt
 	match o.a:
 		"fine": return 0.0
 		"attacco":
@@ -655,6 +821,9 @@ func _risolvi(e: Eroe, o: Dictionary) -> float:
 				"lama": return 1.0 + val_danno(e.bers, d.v)
 				"vel": return 2.0 if not e.bers.b.get("id", "") == "drellen" and not e.bers.inerte and e.bers.eff.get("veleno", 0) < d.v else -1.0
 				"scam", "rush": return -1.0
+				"nebbia": return 2.0 if pericolo(e) - e.difesa() >= e.hp else 0.3
+				"curas": return 1.6 if e.max_hp() - e.hp >= 1 else -1.0
+				"preda", "feroce": return 1.9
 				"rab":
 					if e.furia == 5 and not e.piu and m == "meno": return 2.0
 					if m == "piu" and e.furia + d.v == 4: return 1.8
@@ -692,7 +861,14 @@ func _bp(e: Eroe, o: Dictionary) -> float:
 	# mettere da parte le Ossa per l'Innata +1 se manca poco e non c'è urgenza
 	var tieni := 0.45 if not e.piu and e.ossa() >= 4 and _peggio() > 2 and p.batt.tir == null and e.id != "tantrum" else 0.0
 	match e.id + str(o.c):
-		"boomer6", "patches6", "picket6", "tantrum6": return 5.0
+		"boomer6", "patches6", "picket6", "tantrum6", "stanza6", "dusterg6": return 5.0
+		"stanza1": return 0.4 + pieno
+		"stanza3": return 0.6 + pieno
+		"stanza5": return 1.6 if danno_eff(e.bers, e.ritmo() / 2) >= e.bers.hp and (e.bers.tiranno or p.batt.nemici().size() == 1) else -1.0
+		"dusterg1": return -1.0 if avanzo <= 0 else 0.1
+		"dusterg2": return 0.95
+		"dusterg3": return 0.9 if e.hp > 2 and pericolo(e) - e.difesa() >= e.hp else -1.0
+		"dusterg4": return 0.7 - tieni
 		"boomer1", "boomer4", "patches3":
 			var n: int = {"boomer1": 1, "boomer4": 3, "patches3": 2}[e.id + str(o.c)]
 			var v := val_danno(e.bers, n)
@@ -722,14 +898,14 @@ func _bp(e: Eroe, o: Dictionary) -> float:
 	return -1.0
 
 func _mira(e: Eroe, o: Dictionary, g: String) -> float:
-	var b := p.batt
+	var b = p.batt
 	match g:
 		"fr", "sfr":
 			var v := 0.0
-			var c := b.in_pos(o.pos)
+			var c = b.in_pos(o.pos)
 			if c: v += val_danno(c, 3) if c.lato == "n" else -4.0
 			for q in Battaglia.vicini(o.pos):
-				var w := b.in_pos(q)
+				var w = b.in_pos(q)
 				if w: v += val_danno(w, 1.5) * 0.8 if w.lato == "n" else (-0.5 if w.e and w.e.hp > 2 and w.e.difesa() > 0 else -1.6)
 			return v
 		"stu", "nap", "dis":
@@ -759,8 +935,15 @@ func _addestra(e: Eroe, o: Dictionary) -> float:
 	# in modalità facile i primi punti Salute sono regalati
 	fatte.hp -= 2 - int(p.cfg.get("livello", 0)) if int(p.cfg.get("livello", 0)) < 2 else 0
 	var pos := 0
+	fatte["12"] = 0 if e.id != "dusterg" else (e.istinto() if e.istinto() < 5 else e.istinto() - 4)
+	fatte["16"] = 0 if e.id != "dusterg" else e.alfa()
+	if o.has("liv") and o.n == 12 and o.liv == 1: return 1.5
 	for c in _ordine(e):
 		pos += 1
+		if e.id == "dusterg" and c in ["12", "16"]:
+			if fatte[c] > 0: fatte[c] -= 1
+			elif c == chi: return 100.0 - pos
+			continue
 		if c in ["hp", "des", "att", "dif"]:
 			if fatte[c] > 0: fatte[c] -= 1
 			elif c == chi: return 100.0 - pos
@@ -782,7 +965,7 @@ func _incontro(r: Dictionary, o: Dictionary) -> float:
 
 func _val_bott(b: Dictionary) -> float:
 	if b.t: return 2.5 if b.ok else 2.0
-	return {"scoperta": 1.8, "carnepalude": 1.6, "bacche": 1.7, "erbe": 1.5, "semi": 1.6, "armatura": 1.2, "brocchiere": 1.3, "bastone": 1.0, "minotauro": 1.0, "gemma": 1.9, "stufato": 0.4 + b.hp * 0.2, "razzo": 1.4, "meccanica": 1.3, "asce": 1.2, "incenso": 1.2, "radice": 1.5, "birratroll": 1.7, "bombaRe": 9.0, "pezzi": 1.0, "braccio": 1.1, "acqua": 1.3, "mappatesoro": 1.2, "spiriti": 0.6}.get(b.id, 0.5)
+	return {"scoperta": 1.8, "carnepalude": 1.6, "bacche": 1.7, "erbe": 1.5, "semi": 1.6, "armatura": 1.2, "brocchiere": 1.3, "bastone": 1.0, "minotauro": 1.0, "gemma": 1.9, "stufato": 0.4 + b.hp * 0.2, "razzo": 1.4, "meccanica": 1.3, "asce": 1.2, "incenso": 1.2, "radice": 1.5, "birratroll": 1.7, "bombaRe": 9.0, "pezzi": 1.0, "braccio": 1.1, "acqua": 1.3, "mappatesoro": 1.2, "spiriti": 0.6, "pesce": 1.7, "scarponi": 0.7, "banane": 1.2, "kelp": 1.4, "mirtilli": 1.7, "rete": 1.7, "lancia": 1.2, "lama": 1.2, "arpione": 1.2, "nido": 1.4, "alga": 1.0, "caviale": 1.5, "fili": 1.3, "defibrillatore": 1.5, "teschiocor": 1.2, "unguento": 0.9 + b.get("pf", 0) * 0.2, "dardi": 1.3, "canna": 1.2, "manualetattico": 1.4, "uniforme": 9.0, "corazzadrago": 9.0, "elmodrago": 9.0, "freccebomba": 1.8, "mercante": 0.3, "occhio": 2.0, "corona": 2.0, "cervello": 2.0, "artiglio": 2.0}.get(b.id, 0.5)
 
 func _recupero(e: Eroe, o: Dictionary, x: Dictionary) -> float:
 	var manca := e.max_hp() - e.hp
@@ -790,12 +973,20 @@ func _recupero(e: Eroe, o: Dictionary, x: Dictionary) -> float:
 		"scassa": return 5.0 - (o.dif as Array).max() * 0.1
 		"bott":
 			match o.b.id:
+				"pesce", "mirtilli": return 3.4 if manca >= 4 else -1.0
+				"unguento", "kelp": return -1.0
+				"visore", "canna": return 4.3
+				"sensore", "calamaro", "diario": return -1.0
+				"elettrosintesi": return 4.6 if p.eroi.any(func(z): return z.bottini.any(func(y): return y.t and not y.ok)) else -1.0
 				"bacche": return 4.0 if manca >= 5 else -1.0
 				"acqua", "semi": return -1.0
 				"stufato": return 3.5
 				"scoperta", "gemma", "birratroll", "mappatesoro": return 4.5
 				"cannocchiale": return 4.4
 			return -1.0
+		"riposa_lupa": return 2.6 if e.lupa_max() - e.lupa_hp >= 2 else 0.8
+		"falo": return 4.2
+		"guida": return -1.0
 		"riposa": return 3.0 if manca >= 1 and (e.hp < e.max_hp() * 0.75 or manca >= 2) else 1.0
 		"cerca":
 			var peggio := 9.0

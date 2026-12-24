@@ -10,7 +10,10 @@ var meta_cura := false
 var perdi_giorno := false
 var salta_recupero := false
 
-const D := {
+static var D: Dictionary = D0.merged(IncontriU.D)
+var tesori_aperti := false
+
+const D0 := {
 # ---------------------------------------------------------------- Speciali
 "sp1": {"n": "Partenza da Obendar", "img": "spec0_0", "s": "Mancano dodici ore all'alba e alla cerimonia di saluto. Nessuno dormirà. Un ultimo allenamento, o un giro nei vicoli dai venditori loschi?", "g": {"p": 1}, "c": [
 	["Un po' di allenamento dell'ultimo minuto", false, "2 punti Addestramento a testa.", {"a": 2}],
@@ -187,9 +190,13 @@ const D := {
 	["E se fosse il suo piano fin dall'inizio?", true, "Fila: Punti Nemico.", {}]]},
 }
 
-static func elenco(tipo: String) -> Array:
+static func elenco(tipo: String, mondo := "base") -> Array:
 	var r := []
-	for k in D:
+	if mondo != "base":
+		for k in IncontriU.D:
+			if k.substr(1).is_valid_int() and k[0] == ("u" if tipo == "g" else "v"): r.append(k)
+		if mondo == "undertow": return r
+	for k in D0:
 		if tipo == "g" and k[0] == "g" and k.substr(1).is_valid_int(): r.append(k)
 		if tipo == "s" and k[0] == "s" and k[1] != "p": r.append(k)
 	return r
@@ -237,14 +244,34 @@ func _scegli_e_gioca(k: String) -> String:
 			if k == "duster3" and j == 0 and not _cure_duster(): continue
 			if k == "s7" and j == 1 and p.eroi[0].bottini.is_empty(): continue
 			if k == "g13" and j == 0 and _quanti_bott() < p.np(): continue
+			if not IncontriU.possibile(self, k, j): continue
 			if k == "g30" and _quanti_bott() == 0: pass
 			o.append({"testo": c[0], "sotto": c[2], "premi": testo_premi(c[3]), "batt": c[1], "j": j})
 			idx.append(j)
+		for e in p.eroi:
+			var dr: Dictionary = e.ha_bott("drone")
+			if not dr.is_empty() and escluse.is_empty() and k[0] in ["u", "v", "g", "s"] and not k.begins_with("sp") and not k.begins_with("usp") and D[k].c.any(func(c): return not c[1]):
+				o.append({"testo": "Manda il Drone", "sotto": "La prima scelta senza battaglia diventa una battaglia semplice: Punti Nemico e nient'altro. Stesse ricompense.", "premi": testo_premi(D[k].g), "batt": true, "j": 90})
+				idx.append(90)
+				break
 		var s := 0
 		if forzata >= 0: s = idx.find(forzata)
 		else: s = await p.scegli(-1, "incontro", D[k].n, o, {"inc": k, "mostra": true})
 		if s < 0 or p.fermata: return "no"
 		var j2: int = idx[s]
+		if j2 == 90:
+			for e in p.eroi:
+				var dr2: Dictionary = e.ha_bott("drone")
+				if not dr2.is_empty():
+					dr2["volte"] = dr2.get("volte", 0) + 1
+					if dr2.volte >= 2: p.butta(e, dr2)
+					break
+			for q in D[k].c.size():
+				if not D[k].c[q][1]: j2 = q
+			p.dico("Il Drone disturba l'Incontro: si combatte.")
+			var rd := ris(await bat({"terreno": "terra"} if p.mondo() != "base" else {}))
+			await _conclusione(k, j2, rd)
+			return rd
 		p.dico("Scelta: %s" % D[k].c[j2][0])
 		var r: String = await _gioca(k, j2)
 		if p.fermata: return "no"
@@ -274,8 +301,17 @@ func _conclusione(k: String, j: int, r: String) -> void:
 		await p.ev("ricompense", {"tot": tot, "k": k, "testo": testo_premi(tot)})
 		if tot.b > 0: await p.bottino_a_testa(tot.b)
 		if tot.B > 0: await p.bottini_gruppo(tot.B)
+		var chiusi := []
+		for e in p.eroi: for bz in e.bottini: if bz.t and not bz.ok: chiusi.append(bz)
 		if tot.t > 0: await p.tesoro_a_testa()
 		if tot.T > 0: await p.bottini_gruppo(tot.T, true)
+		if tesori_aperti:
+			for e in p.eroi:
+				for bz in e.bottini:
+					if bz.t and not bz.ok and not bz in chiusi:
+						bz.ok = true
+						bz.lock = 3
+						await p.ev("tesoro", {"eroe": e.i, "b": bz})
 		if tot.a > 0: await p.addestra_tutti(tot.a, k == "sp5" and j == 1)
 		if k == "sp5" and j == 0: pass
 	elif r == "no":
@@ -292,6 +328,11 @@ func _razzi(pt: int) -> int:
 			if await p.si(e.i, "razzo", "Battaglia da %d Punti Nemico: %s usa il Razzo diversivo (-3)?" % [pt, e.nome], {"pt": pt}):
 				p.usa_bottino(e, b)
 				pt = maxi(1, pt - 3)
+		var dd: Dictionary = e.ha_bott("dardi")
+		if not dd.is_empty() and pt > 1:
+			if await p.si(e.i, "razzo", "Battaglia da %d Punti Nemico: %s usa i Dardi soporiferi (-2)?" % [pt, e.nome], {"pt": pt + 1}):
+				p.usa_bottino(e, dd)
+				pt = maxi(1, pt - 2)
 	return pt
 
 ## Battaglia con Punti Nemico. x: regole; o: composizione della Fila.
@@ -305,6 +346,9 @@ func bat(x := {}, o := {}) -> bool:
 		if g in p.sconfitti: p.sconfitti.erase(g)
 		else: quale = p.pesca_nemico(Dati.nemico(g).pt, func(n): return n.tipo == "goblin")
 		if quale != "": f = _inserisci(f, quale)
+	for q in p.persist.get("in_rete", []): f.append(q)
+	p.persist.erase("in_rete")
+	if p.mondo() != "base" and not x.has("terreno"): x["terreno"] = "terra"
 	return await bat_fila(_fila(f), x, o)
 
 func _inserisci(f: Array, idn: String) -> Array:
@@ -329,12 +373,18 @@ func bat_fila(f: Array, x := {}, o := {}) -> bool:
 			var d2 := {"id": n2}
 			if o.has("piu_hp"): d2["piu_hp"] = o.piu_hp
 			f.append(d2)
+	for c in o.get("cima_id", []): f.push_front({"id": c})
+	for c in o.get("fondo_id", []): f.append({"id": c})
+	if x.get("solo_due", false):
+		while f.size() > 2:
+			var via: Dictionary = f.pop_back()
+			p.rimetti(via.id)
 	if p.persist.get("sorpresa_nemici", false) and not x.has("sorpresa"): x["sorpresa"] = "nemici"
 	for e in p.eroi:
 		if p.persist.has("buff_%d" % e.i):
 			e.buff += p.persist["buff_%d" % e.i]
 			p.persist.erase("buff_%d" % e.i)
-	var b := Battaglia.new()
+	var b = Battaglia.new()
 	b.p = p
 	b.x = x
 	b.fila = f
@@ -373,6 +423,7 @@ func _d6(titolo: String, n := 1) -> Array:
 	return d.map(func(z): return z.v)
 
 func _gioca(k: String, j: int) -> String:
+	if IncontriU.D.has(k): return await IncontriU.gioca(self, k, j)
 	match k + "/" + str(j):
 		"sp1/0": return "ok"
 		"sp1/1":
@@ -1009,7 +1060,7 @@ func _bestiole() -> void:
 			var nuovo := be.duplicate()
 			for q in mie: nuovo.erase(q)
 			for q in mie:
-				var vv := Battaglia.vicini(q).filter(func(z): return be.has(z))
+				var vv = Battaglia.vicini(q).filter(func(z): return be.has(z))
 				if vv.is_empty(): continue
 				vv.sort_custom(func(a, b): return be[a] > be[b] if be[a] != be[b] else a < b)
 				nuovo[vv[0]] = nuovo.get(vv[0], 0) + be[q]
@@ -1064,6 +1115,7 @@ func battaglia_tiranno() -> bool:
 	var t := p.tiranno
 	p.incontro = ""
 	p.dico("È l'ora della verità: %s." % Dati.TIRANNI[t].titolo)
+	if Dati.TIRANNI[t].get("set", "") == "u": return await IncontriU.tiranno(self)
 	var f: Array = [] if p.np() == 1 or t == "duster" else _fila(p.crea_fila(punti()))
 	var x := {"tiranno_batt": true}
 	match t:
