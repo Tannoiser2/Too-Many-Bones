@@ -15,7 +15,7 @@ cp web/telefono.html build/web/
 # il telefono usa la stessa grafica del tavolo
 cp assets/font/*.ttf build/web/font/
 for d in ui chip carte facce mat icone; do mkdir -p build/web/img/$d; cp assets/$d/*.webp build/web/img/$d/; done
-cp assets/facce/comuni.json build/web/img/facce/
+cp assets/facce/comuni.json assets/facce/comuni_u.json build/web/img/facce/
 cp ludoteca/copertina.webp build/web/img/
 V=$(date -u +%Y%m%d%H%M)
 sed -i "s/__VERSIONE__/$V/g" build/web/index.html build/web/telefono.html

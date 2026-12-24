@@ -10,8 +10,13 @@ func _init() -> void:
 	for s in OS.get_cmdline_user_args(): if s.begins_with("partite="): n = int(s.get_slice("=", 1))
 	var male := 0
 	for i in n:
-		var l: Array = Dati.ORDINE.slice(0, 1 + i % 4) if i % 2 == 0 else Dati.ORDINE.slice(3 - i % 4)
-		var c := {"seme": 500 + i, "eroi": l, "posti": l.map(func(_z): return "ia"), "tiranno": Dati.ORDINE_T[i % 7], "livello": i % 3, "tattica": i % 5 == 0}
+		var tutti := ["boomer", "picket", "patches", "tantrum", "stanza", "dusterg", "boomer", "stanza"]
+		var l := []
+		for k in 1 + i % 4:
+			var g: String = tutti[(i * 3 + k) % 8]
+			if not g in l: l.append(g)
+		var t: String = Dati.ORDINE_T[i % 12]
+		var c := {"seme": 500 + i, "eroi": l, "posti": l.map(func(_z): return "ia"), "tiranno": t, "livello": i % 3, "tattica": i % 5 == 0, "mondo": "misto" if i % 5 == 1 else ("undertow" if Dati.TIRANNI[t].get("set", "") == "u" else "base")}
 		var a := Partita.new()
 		a.prepara(c, [])
 		a.ia.budget = 40 if i % 3 == 0 else 0

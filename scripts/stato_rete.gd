@@ -39,7 +39,7 @@ static func _domanda(p: Partita, r: Dictionary, voti: Dictionary) -> Dictionary:
 		if x.has("premi") and x.premi is String: y["premi"] = x.premi
 		if r.chi >= 0:
 			if x.get("t", "") in ["att", "dif"]: y["f"] = [x.t]
-			elif x.has("n") and x.n is int and x.n >= 1 and x.n <= 16 and not x.has("a"): y["f"] = [p.eroi[r.chi].id, x.n, 5]
+			elif x.has("n") and x.n is int and x.n >= 1 and x.n <= 16 and not x.has("a"): y["f"] = [p.eroi[r.chi].id, x.n, Plancia.mostra(p.eroi[r.chi], x.n)]
 		if x.has("d") and x.d is int and p.batt and x.d < p.batt.tiro.size():
 			var d: Dictionary = p.batt.tiro[x.d]
 			y["f"] = [d.t + str(d.v)] if d.t != "ab" else [p.eroi[r.chi].id, d.n, d.f]
@@ -65,12 +65,22 @@ static func _stato(p: Partita) -> Dictionary:
 		for x in e.attivi + e.bloccati:
 			if x.t == "dif" or x.get("n", 0) == 0: att.append(["dif%d" % clampi(x.v, 0, 2)])
 			elif x.k == "furia": att.append(["tantrum", clampi(e.furia_n, 1, 3), clampi(e.furia, 0, 5)])
+			elif x.k == "canto": att.append(["stanza", x.n, clampi(x.v - 1, 0, 4) if x.v > 0 else 5])
 			else: att.append([p.eroi[x.di].id if x.get("di") is int else e.id, x.n, Plancia.faccia_di(p.eroi[x.di].id if x.get("di") is int else e.id, x.n, x.k, x.v)])
 		s.eroi.append({"id": e.id, "nome": e.nome, "ruolo": e.d.ruolo, "hp": maxi(0, e.hp), "mx": e.max_hp(), "des": e.base("des") + e.st.des, "att": e.base("att") + e.st.att, "dif": e.base("dif") + e.st.dif, "piu": e.piu, "ko": e.ko and p.batt != null, "pronti": pronti, "fermi": fermi, "attivi": att, "ossa": e.ossa(), "bottini": e.bottini.map(func(b): return bott(b)), "posto": p.posto(e.i)})
+		var fc := {}
+		for n in pronti + fermi:
+			if Plancia.mostra(e, n) != 5: fc[str(n)] = Plancia.mostra(e, n)
+		if fc.size() > 0: s.eroi[-1]["facce"] = fc
+		if e.id == "stanza": s.eroi[-1]["nota"] = "Ritmo: %d" % e.ritmo()
+		if e.id == "dusterg": s.eroi[-1]["nota"] = "Nightshade: %d PF su %d, Attacco %d" % [maxi(0, e.lupa.hp if e.lupa != null and e.lupa.vivo else e.lupa_hp), e.lupa_max(), e.lupa_att()]
 	if p.batt and p.batt.unita.size() > 0:
 		var l := []
 		for u in p.batt.unita:
 			if not u.vivo or u.pos < 0: continue
-			l.append({"id": u.id, "l": u.lato, "nome": u.nome, "chip": (u.e.id if u.e else (u.b.id if u.b.has("id") else (u.chip if u.chip in ["sfera", "topo", "mercante"] else "figura"))), "pos": u.pos, "hp": maxi(0, u.e.hp if u.e else u.hp), "eff": u.eff.keys().map(func(k): return Dati.EFFETTI.get(k, k)), "dif": u.e.difesa() if u.e else u.difesa_tot()})
-		s["batt"] = {"round": p.batt.round_n, "fila": p.batt.fila.size(), "u": l, "ora": p.batt.attuale.id if p.batt.attuale else -1}
+			if u.coperto:
+				l.append({"id": u.id, "l": u.lato, "nome": "Nemico nella nebbia", "chip": "p1", "pos": u.pos, "hp": "?", "eff": [], "dif": 0})
+				continue
+			l.append({"id": u.id, "l": u.lato, "nome": u.nome, "chip": (u.e.id if u.e else (u.b.id if u.b.has("id") else (u.chip if u.chip != "" and Stile.tex("chip/%s.webp" % u.chip) != null else "figura"))), "pos": u.pos, "hp": maxi(0, u.e.hp if u.e else u.hp), "eff": u.eff.keys().map(func(k): return Dati.EFFETTI.get(k, k)), "dif": u.e.difesa() if u.e else u.difesa_tot()})
+		s["batt"] = {"round": p.batt.round_n, "fila": p.batt.fila.size(), "u": l, "terr": p.batt.terreno, "rel": p.batt.relitti.keys(), "bot": p.batt.dadi_bott, "bom": p.batt.bombe.map(func(z): return z.pos), "ora": p.batt.attuale.id if p.batt.attuale else -1}
 	return s

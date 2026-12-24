@@ -6,8 +6,10 @@ import { creaRete, RADICE } from './rete.js';
 const q = new URLSearchParams(location.search);
 const codice = String(q.get('s') || '').toUpperCase().replace(/[^A-Z]/g, '');
 const $ = (id) => document.getElementById(id);
-let rete = null, stato = null, posti = {}, mio = -1, vista = 'gioca', scelti = [], ultima = -1, risposto = -1, comuni = {}, online = true;
+let rete = null, stato = null, posti = {}, mio = -1, vista = 'gioca', scelti = [], ultima = -1, risposto = -1, comuni = {}, comuniU = {}, online = true;
 const X = [192, 500, 802, 1112].map((v) => v / 16), Y = [285, 585, 880, 1176].map((v) => v / 14.19);
+const UX = [432, 718, 1000, 1284].map((v) => v / 17), UY = [434, 716, 995, 1280].map((v) => v / 14.96), UL = [[186, 571], [1532, 575], [186, 852], [1532, 857], [186, 1134], [1532, 1138]].map((v) => [v[0] / 17, v[1] / 14.96]);
+const posto = (p) => { const [x, y] = !stato.S.batt?.terr ? [X[p % 4], Y[p >> 2]] : p < 16 ? [UX[p % 4], UY[p >> 2]] : UL[p - 16]; return `left:${x}%;top:${y}%`; };
 const NOMI = { gioca: 'Gioca', plancia: 'Plancia', tappeto: 'Tappeto', diario: 'Diario' };
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -16,7 +18,7 @@ function faccia(f, l = 64) {
   let img, x, y, righe;
   if (f.length === 1) {
     const n = { att: 'att2', dif: 'dif2' }[f[0]] || f[0];
-    const c = comuni[n] || [0, 0]; img = 'comuni'; x = c[0]; y = c[1]; righe = 12;
+    const c = comuni[n] || comuniU[n] || [0, 0]; img = comuni[n] ? 'comuni' : 'comuni_u'; x = c[0]; y = c[1]; righe = 12;
   } else { img = f[0]; x = f[2]; y = f[1] - 1; righe = 6; }
   return `<span class="f" style="width:${l}px;height:${l}px;border-radius:${l * 0.18}px;background-image:url(img/facce/${img}.webp);background-size:${righe * l}px auto;background-position:${-x * l}px ${-y * l}px"></span>`;
 }
@@ -27,6 +29,7 @@ function bott(b, k = -1, luce = false) {
 
 async function avvia() {
   comuni = await (await fetch('img/facce/comuni.json')).json();
+  comuniU = await (await fetch('img/facce/comuni_u.json')).json();
   if (q.get('prova')) {
     stato = await (await fetch(q.get('prova'))).json(); mio = Number(q.get('io') || 0); vista = q.get('vista') || 'gioca';
     disegna(); return;
@@ -162,12 +165,15 @@ function gioca(c, e, r) {
 }
 
 function campo(o, r) {
-  const B = stato.S.batt; let h = '<div class="campo">';
-  for (const u of B.u) h += `<div class="u ${u.id === B.ora ? 'ora' : ''}" style="left:${X[u.pos % 4]}%;top:${Y[u.pos >> 2]}%"><img src="img/chip/${u.chip}.webp"><b>${u.hp}</b></div>`;
+  const B = stato.S.batt; let h = `<div class="campo" ${B.terr ? `style="background-image:url(img/mat/tappeto_${B.terr}.webp);aspect-ratio:1700/1496"` : ''}>`;
+  (B.rel || []).forEach((p, i) => { h += `<div class="u" style="${posto(p)}"><img style="opacity:.95" src="img/chip/relitto${1 + i % 4}.webp"></div>`; });
+  for (const u of B.u) h += `<div class="u ${u.id === B.ora ? 'ora' : ''}" style="${posto(u.pos)}"><img src="img/chip/${u.chip}.webp"><b>${u.hp}</b></div>`;
   if (r && r.k !== 'dadi') o.forEach((x, k) => {
     const u = x.u !== undefined ? B.u.find((z) => z.id === x.u) : null, p = x.pos ?? u?.pos;
-    if (p !== undefined) h += `<div class="z ${u && u.l === 'n' ? 'n' : ''}" data-k="${k}" style="left:${X[p % 4]}%;top:${Y[p >> 2]}%"></div>`;
+    if (p !== undefined) h += `<div class="z ${u && u.l === 'n' ? 'n' : ''}" data-k="${k}" style="${posto(p)}"></div>`;
   });
+  for (const p of B.bot || []) h += `<div class="seg" style="${posto(p)}">${faccia(['bott4'], 24)}</div>`;
+  for (const p of B.bom || []) h += `<div class="seg" style="${posto(p)}">${faccia(['goblin_queen_bomba4'], 24)}</div>`;
   return h + '</div>';
 }
 
@@ -176,7 +182,7 @@ function plancia(c, e, r) {
   if (r) r.opz.forEach((x, k) => { if (x.b) u[x.b.img] = k; });
   c.innerHTML = `<div class="st"><div style="background:#b3261c">Salute<b>${e.mx}</b></div><div style="background:#3f8f3a">Destrezza<b>${e.des}</b></div><div style="background:#6c727a">Attacco<b>${e.att}</b></div><div style="background:#c98a1c">Difesa<b>${e.dif}</b></div></div>`
     + (e.attivi.length ? `<div class="foglio"><h3>Spazi Attivi e Bloccati</h3><div class="fila">${e.attivi.map((f) => faccia(f, 54)).join('')}</div></div>` : '')
-    + `<div class="foglio"><h3>Dadi pronti</h3><div class="fila">${e.pronti.map((n) => faccia([e.id, n, 5], 54)).join('') || 'Nessuno'}</div>${e.fermi.length ? `<h3 style="margin-top:10px">Esauriti</h3><div class="fila" style="opacity:.45">${e.fermi.map((n) => faccia([e.id, n, 5], 44)).join('')}</div>` : ''}<p style="margin-top:8px">Ossa nel Piano di riserva: ${e.ossa}</p></div>`
+    + `<div class="foglio"><h3>Dadi pronti</h3><div class="fila">${e.pronti.map((n) => faccia([e.id, n, e.facce?.[n] ?? 5], 54)).join('') || 'Nessuno'}</div>${e.fermi.length ? `<h3 style="margin-top:10px">Esauriti</h3><div class="fila" style="opacity:.45">${e.fermi.map((n) => faccia([e.id, n, e.facce?.[n] ?? 5], 44)).join('')}</div>` : ''}<p style="margin-top:8px">Ossa nel Piano di riserva: ${e.ossa}</p>${e.nota ? `<p>${esc(e.nota)}</p>` : ''}</div>`
     + (e.bottini.length ? `<div class="griglia2">${e.bottini.map((b, k) => bott(b, k, u[b.img] !== undefined)).join('')}</div>` : '<div class="foglio"><p>Non hai bottini.</p></div>');
   for (const b of c.querySelectorAll('.bott')) b.onclick = () => {
     const x = e.bottini[Number(b.dataset.b)], z = $('zoom'); z.style.display = 'flex';
