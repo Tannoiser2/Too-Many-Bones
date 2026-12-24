@@ -217,9 +217,16 @@ func evento(t: String, d: Dictionary) -> void:
 			tav.svuota()
 			tav.pulisci_dadi()
 			aggiorna()
-			await cartello("Giorno %d" % p.giorno, "Progressi %d su %d.   Ultimo giorno utile: %d." % [p.progressi, Dati.TIRANNI[p.tiranno].prog, Dati.TIRANNI[p.tiranno].giorni], null, 1.1)
+			await cartello("Giorno %d" % p.giorno, "Progressi %d su %d.   Ultimo giorno utile: %d." % [p.progressi, p.serve(), p.giorni_max()], null, 1.1)
 		"tiranno":
 			await cartello(Dati.TIRANNI[p.tiranno].nome, Dati.TIRANNI[p.tiranno].regole, Stile.nemico_tex(p.tiranno), 3.0)
+		"campagna":
+			in_scena = true
+			tav.svuota()
+			tav.pulisci_dadi()
+			svuota(scena)
+			aggiorna()
+			await cartello(d.titolo, d.testo, Stile.nemico_tex(d.tir) if d.tir != "" else Stile.icona("prog"), 9.0)
 		"incontro":
 			in_scena = true
 			aggiorna()
@@ -252,6 +259,7 @@ func evento(t: String, d: Dictionary) -> void:
 			if not tav.vista_libera: tav.centra()
 			tav.sincronizza(p.batt)
 			aggiorna()
+			await _spiegazioni()
 			await cartello("In guardia!", "Punti Ferita sotto ogni gettone, l'Iniziativa scorre a destra." if p.batt.terreno == "" else ("Si combatte su una zattera! In acqua nuotano i Krelln; al quinto pezzo rotto la battaglia è persa." if p.batt.terreno == "acqua" else "Le sei posizioni laterali sono solo per i Mech."), null, 0.8)
 		"entra":
 			if in_scena:
@@ -352,6 +360,28 @@ func evento(t: String, d: Dictionary) -> void:
 			pubblica()
 			if replay: uscita.emit("fine_replay")
 			else: _schermo_fine(d.esito == "vinta")
+
+## la prima volta che compare una novità di Undertow la spiega a chi gioca (si salta con un tocco)
+static var spiegate := {}
+func _spiega(k: String, t: String, s: String, tx: String) -> void:
+	if spiegate.has(k) or replay or chiuso: return
+	spiegate[k] = true
+	await cartello(t, s + "\n\nTocca per continuare.", Stile.tex(tx), 30.0)
+func _spiegazioni() -> void:
+	if p._tutti_ia() or p.batt == null: return
+	var b := p.batt
+	var tipi := {}
+	for w in b.unita + b.fila:
+		var idn: String = w.b.get("id", "") if w is Unita else str(w.get("id", ""))
+		if idn != "": tipi[Dati.nemico(idn).tipo if idn != "nightshade" else "bestia"] = true
+	if b.terreno == "acqua": await _spiega("acqua", "Sulla zattera", "I nemici arrivano da sopra e da sotto: guardate i numeri delle corsie. I pezzi rotti costano 1 Destrezza in più a chi ci entra, e al quinto la battaglia è persa. Chi finisce in acqua spende 1 Destrezza in più per risalire.", "chip/relitto4.webp")
+	if b.terreno == "terra": await _spiega("terra", "Nella radura", "Le sei posizioni laterali numerate sono riservate ai Mech. Tutto il resto funziona come al solito.", "chip/roccia2.webp")
+	if tipi.has("krelln"): await _spiega("krelln", "I Krelln", "Restano in acqua, nelle posizioni numerate. Attaccano chi è accanto; se non trovano nessuno passano alla posizione seguente e, se ancora non c'è nessuno, rompono la zattera. Tenete qualcuno sul bordo.", "chip/pk3.webp")
+	if tipi.has("mech"): await _spiega("mech", "I Mech", "Macchine corazzate: la loro Difesa è già in campo e non si ricarica da sola. Veleno, Emorragia, Stordito, Indebolito e Fatica non fanno effetto.", "chip/pm3.webp")
+	for e in p.eroi:
+		if p.posto(e.i) == "ia": continue
+		if e.id == "stanza": await _spiega("stanza", "Le canzoni di Stanza", "A inizio turno scegli che cosa fare di ogni canzone: attaccarla o farla avanzare costa 1 Destrezza e l'effetto è immediato. Il Ritmo, in basso a sinistra sulla plancia, dice quanta musica puoi reggere in tutto.", "chip/stanza.webp")
+		if e.id == "dusterg": await _spiega("dusterg", "Duster e Nightshade", "La lupa balza in battaglia quando Duster è ferita, e da lì gioca turni suoi che guidi tu. I suoi PF sono in basso a sinistra sulla plancia.", "chip/nightshade_r.webp")
 
 func numero(u: Unita, t: String, col: Color) -> void:
 	numeri.append({"p": Tavolo3D.punto(maxi(0, u.pos)) + Vector3(randf_range(-0.3, 0.3), 1.3, 0), "t": 0.0, "testo": t, "col": col})
@@ -546,9 +576,9 @@ func _testa() -> void:
 		info.draw_rect(Rect2(0, 57, W, 3), Color(Stile.ORO, 0.7))
 		info.draw_texture_rect(Stile.nemico_tex(p.tiranno), Rect2(8, 3, 52, 52), false)
 		Stile.scrivi(info, Rect2(66, 4, 170, 28), t.nome, 22, Stile.ORO, "titolo", HORIZONTAL_ALIGNMENT_LEFT, 0.5)
-		Stile.scrivi(info, Rect2(66, 30, 170, 24), "Giorno %d di %d" % [p.giorno, t.giorni], 17, Stile.CREMA, "testo", HORIZONTAL_ALIGNMENT_LEFT, 0.5)
+		Stile.scrivi(info, Rect2(66, 30, 170, 24), "Giorno %d di %d" % [p.giorno, p.giorni_max()], 17, Stile.CREMA, "testo", HORIZONTAL_ALIGNMENT_LEFT, 0.5)
 		var x := 244.0
-		for k in t.prog:
+		for k in p.serve():
 			var c2 := Vector2(x + 13, 29)
 			info.draw_circle(c2, 12, Stile.ORO if k < p.progressi else Color(0, 0, 0, 0.6), true, -1, true)
 			info.draw_arc(c2, 12, 0, TAU, 24, Stile.ORO, 2, true)
@@ -794,7 +824,7 @@ static func disegna_tiranno(c: Control, a: Rect2, id: String) -> void:
 	var n := Dati.nemico(id)
 	var tt := "%s\nServono %d Progressi entro il giorno %d.\n" % [t.regole, t.prog, t.giorni]
 	for x in n.ab: tt += "\n%s%s: %s" % [Dati.ABILITA[x[0]][0].replace("#", str(x[1])), " (con %d Ossa)" % x[2] if x[2] > 0 else "", Dati.ABILITA[x[0]][1].replace("#", str(x[1]))]
-	var ha := (640 if id != "nobulous" else 520) * k
+	var ha := (640 if id != "nobulous" else 430) * k
 	Stile.scrivi(c, Rect2(r.position.x + 50 * k, y, 650 * k, ha), tt, int(33 * k), Stile.INCHIOSTRO)
 	y += ha + 10 * k
 	var facce := []
@@ -1084,7 +1114,9 @@ func _vesti(z: Tessera, o: Dictionary, k: int) -> void:
 	if o.has("eroe") and o.eroe is int: z.tx = Stile.eroe_tex(p.eroi[o.eroe].id)
 	if o.has("nem"): z.tx = Stile.nemico_tex(o.nem)
 	if o.has("n") and req.chi >= 0 and not o.has("a") and o.n is int and o.n > 0 and o.n <= 16:
-		z.facce = [Stile.faccia_ab(p.eroi[req.chi].id, o.n, 5)]
+		var fi := Plancia.mostra(p.eroi[req.chi], o.n)
+		if req.chiave == "canzoni": fi = {"nuova": 0, "attacco": 0, "avanza": clampi(o.s.v, 0, 4) if o.has("s") else 0, "pausa": 5}.get(o.get("c", ""), clampi(o.s.v - 1, 0, 5) if o.has("s") and o.s.v > 0 else 5)
+		z.facce = [Stile.faccia_ab(p.eroi[req.chi].id, o.n, fi)]
 	if o.has("premi") and o.premi is Dictionary: z.premi = o.premi
 
 func _barra_scelte() -> void:
@@ -1193,7 +1225,7 @@ func _barra_dadi(area: Rect2) -> void:
 		var t = "Attacco" if o[k].t == "att" else ("Difesa" if o[k].t == "dif" else o[k].testo)
 		var z := _tess(barra, "dado", g[k], t, "", k)
 		z.dim = 16
-		z.facce = [Stile.faccia("att2") if o[k].t == "att" else (Stile.faccia("dif2") if o[k].t == "dif" else Stile.faccia_ab(e.id, o[k].n, 5))]
+		z.facce = [Stile.faccia("att2") if o[k].t == "att" else (Stile.faccia("dif2") if o[k].t == "dif" else Stile.faccia_ab(e.id, o[k].n, Plancia.mostra(e, o[k].n)))]
 		z.sel = k in scelti
 		z.attiva = z.sel or scelti.size() < req.max
 		z.premuta.connect(func(t2): _alterna(t2.dati))

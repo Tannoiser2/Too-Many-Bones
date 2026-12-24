@@ -51,7 +51,7 @@ static func _domanda(p: Partita, r: Dictionary, voti: Dictionary) -> Dictionary:
 
 static func _stato(p: Partita) -> Dictionary:
 	var t: Dictionary = Dati.TIRANNI[p.tiranno]
-	var s := {"giorno": p.giorno, "giorni": t.giorni, "prog": p.progressi, "serve": t.prog, "tir": p.tiranno, "tirnome": t.nome, "fase": p.fase, "esito": p.esito, "eroi": [], "diario": p.diario.slice(-14).map(func(x): return x.t)}
+	var s := {"giorno": p.giorno, "giorni": p.giorni_max(), "prog": p.progressi, "serve": p.serve(), "tir": p.tiranno, "tirnome": t.nome, "fase": p.fase, "esito": p.esito, "eroi": [], "diario": p.diario.slice(-14).map(func(x): return x.t)}
 	if p.incontro != "":
 		var d: Dictionary = Incontri.D[p.incontro]
 		s["inc"] = {"n": d.n, "s": d.s}

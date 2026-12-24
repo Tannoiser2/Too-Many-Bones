@@ -4,7 +4,7 @@ extends Control
 var rete: Rete
 var gioco: Gioco = null
 var pagina: Control = null
-var scelta := {"posti": {"boomer": "ia", "picket": "qui", "patches": "ia", "tantrum": "ia", "stanza": "", "dusterg": ""}, "tir": "drellen", "mondo": "base", "livello": 0, "tattica": false}
+var scelta := {"posti": {"boomer": "ia", "picket": "qui", "patches": "ia", "tantrum": "ia", "stanza": "", "dusterg": ""}, "tir": "drellen", "mondo": "base", "campagna": false, "livello": 0, "tattica": false}
 var remoto := {}                 # partita salvata su Firebase
 var nella_stanza := {}           # posto -> {uid, nome, casa}
 var cfg_attesa := {}
@@ -80,7 +80,7 @@ func _home() -> void:
 	var lw2 := minf(W * 0.42, 720)
 	var y := 20 + lw2 * 336 / 578 + 16
 	var voci := []
-	if not salvata.is_empty(): voci.append(["oro", "Continua l'Avventura", "%s, giorno %d, %d Progressi" % [Dati.TIRANNI[salvata.cfg.tiranno].nome, salvata.giorno, salvata.prog], func(): _riprendi(salvata)])
+	if not salvata.is_empty(): voci.append(["oro", "Continua l'Avventura", "%s, giorno %d, %d Progressi" % ["Campagna" if salvata.cfg.get("campagna", false) else Dati.TIRANNI[salvata.cfg.tiranno].nome, salvata.giorno, salvata.prog], func(): _riprendi(salvata)])
 	voci.append(["oro" if salvata.is_empty() else "legno", "Nuova Avventura", "Da 1 a 4 Gearloc: qui, da casa, col telefono o col computer", _prepara])
 	voci.append(["legno", "Impara a giocare", "Tutorial guidato, passo per passo", _tutorial])
 	voci.append(["legno", "Regolamento", "Regole complete, dadi, nemici, bottini, Tiranni", func(): Regole.apri(self)])
@@ -135,15 +135,25 @@ func _prepara() -> void:
 	var bh := H - y - 96
 	var lt: Array = tiranni_di(scelta.mondo)
 	if not scelta.tir in lt: scelta.tir = lt[0]
+	if scelta.mondo == "base": scelta.campagna = false
+	elif lt.size() < 13: lt.append("campagna")
 	var gt = Gioco.griglia(Rect2(20, y, W * 0.6 - 20, bh), lt.size(), 0.78, Vector2(200, 230), 6)
 	for k in lt.size():
 		var t: String = lt[k]
+		if t == "campagna":
+			var zc := _tess("ritratto", gt[k], "Campagna", "3 Tiranni in 18 giorni", func():
+				scelta.campagna = true
+				_prepara(), 21)
+			zc.tx = Stile.tex("ui/campagna.webp")
+			zc.sel = scelta.campagna
+			continue
 		var d: Dictionary = Dati.TIRANNI[t]
 		var z := _tess("ritratto", gt[k], d.nome, "%d Progressi in %d giorni" % [d.prog, d.giorni], func():
 			scelta.tir = t
+			scelta.campagna = false
 			_prepara(), 21)
-		z.tx = Stile.nemico_tex(t) if scelta.tir == t else Stile.tex("chip/%s_r.webp" % t)
-		z.sel = scelta.tir == t
+		z.tx = Stile.nemico_tex(t) if scelta.tir == t and not scelta.campagna else Stile.tex("chip/%s_r.webp" % t)
+		z.sel = scelta.tir == t and not scelta.campagna
 	var gx := W * 0.62
 	var gw := W * 0.38 - 20
 	var liv := [["Avventuriero", "+2 PF e 1 Addestramento all'inizio"], ["Eroico", "+1 PF e 1 Addestramento"], ["Leggendario", "Nessun aiuto"]]
@@ -164,7 +174,7 @@ func _prepara() -> void:
 	_tess("legno", Rect2(110, H - 82, 220, 66), "Indietro", "", _home)
 	var n: int = Dati.ORDINE.filter(func(g): return scelta.posti[g] != "").size()
 	var rr: int = Dati.ORDINE.filter(func(g): return scelta.posti[g] == "rete").size()
-	var s := _tess("oro", Rect2(W / 2 - 230, H - 86, 460, 74), "Apri la stanza" if rr > 0 else "Si parte!", "%d Gearloc contro %s" % [n, Dati.TIRANNI[scelta.tir].nome], _parti, 30)
+	var s := _tess("oro", Rect2(W / 2 - 230, H - 86, 460, 74), "Apri la stanza" if rr > 0 else "Si parte!", "%d Gearloc contro %s" % [n, "Barnacle, un altro Tiranno e Nobulous" if scelta.campagna else Dati.TIRANNI[scelta.tir].nome], _parti, 30)
 	s.attiva = n > 0
 	if rr > 0 and not rete.web:
 		s.attiva = false
@@ -173,6 +183,9 @@ func _prepara() -> void:
 func _cfg_nuova() -> Dictionary:
 	var c := {"seme": randi() % 1000000000, "eroi": [], "posti": [], "tiranno": scelta.tir, "livello": scelta.livello, "tattica": scelta.tattica}
 	if scelta.mondo != "base": c["mondo"] = scelta.mondo
+	if scelta.campagna and scelta.mondo != "base":
+		c["campagna"] = true
+		c.tiranno = "barnacle"
 	for g in Dati.ORDINE:
 		if scelta.posti[g] != "":
 			c.eroi.append(g)

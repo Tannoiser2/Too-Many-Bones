@@ -22,6 +22,9 @@ var maz_bott: Array = []
 var sca_bott: Array = []
 var maz_tes: Array = []
 var sca_tes: Array = []
+var tappa := 0                       # Campagna: quanti Tiranni già battuti
+var battuti: Array = []
+var carte_camp: Array = []
 var persist := {}                    # effetti permanenti dell'Avventura
 var diario: Array = []
 var fase := "inizio"
@@ -87,6 +90,88 @@ func prepara(c: Dictionary, reg: Array = []) -> void:
 	mescola(mazzo)
 	if di_u: mazzo = ["usp%d" % rng.randi_range(1, 4), "usp%d" % rng.randi_range(5, 8)] + mazzo
 	else: mazzo = ["sp1", "sp2", "sp3"] + mazzo
+
+func campagna() -> bool: return cfg.get("campagna", false)
+func serve() -> int: return Dati.CAMPAGNA_PROG[mini(2, tappa)] if campagna() else Dati.TIRANNI[tiranno].prog
+func giorni_max() -> int: return Dati.CAMPAGNA_GIORNI if campagna() else Dati.TIRANNI[tiranno].giorni
+
+## Campagna: epilogo, carta Campagna, Recupero e nuovo Tiranno. false se era l'ultimo.
+func _prossima_tappa() -> bool:
+	battuti.append(tiranno)
+	await ev("campagna", {"titolo": "Epilogo", "testo": Dati.EPILOGHI[tiranno], "tir": tiranno})
+	if tappa >= 2: return false
+	tappa += 1
+	progressi = 1
+	for e in eroi: e.hp = maxi(1, e.hp)
+	if carte_camp.is_empty():
+		carte_camp = range(Dati.CARTE_CAMPAGNA.size())
+		mescola(carte_camp)
+	var c: Array = Dati.CARTE_CAMPAGNA[carte_camp.pop_front()]
+	dico("Campagna, «%s»: 1 Progresso." % c[0])
+	await ev("campagna", {"titolo": c[0], "testo": c[1], "tir": ""})
+	if c[5] != "": persist[c[5]] = true
+	if c[4]:
+		var nb := nuovo_bott(Dati.DADO_TIRANNO[tiranno])
+		var e: Eroe = await scegli_eroe("assegna", "A chi va: %s?" % nome_bott(nb), eroi, {"testo": testo_bott(nb), "b": nb})
+		if e: await dai_bottino(e, nb)
+	match c[2]:
+		"": pass
+		"tesoro":
+			var t := pesca_tesoro()
+			if t != "":
+				var nt := nuovo_bott(t, true)
+				nt.ok = true
+				nt.lock = 3
+				var e2: Eroe = await scegli_eroe("assegna", "A chi va: %s?" % nome_bott(nt), eroi, {"testo": testo_bott(nt), "b": nt})
+				if e2: await dai_bottino(e2, nt)
+		"scarti":
+			for e3 in eroi:
+				if sca_bott.is_empty(): break
+				var o := []
+				var visti := []
+				for b in sca_bott:
+					if b in visti: continue
+					visti.append(b)
+					var x := nuovo_bott(b)
+					o.append({"testo": nome_bott(x), "b": x, "sotto": testo_bott(x)})
+				o = o.slice(-8)
+				var k: int = await scegli(e3.i, "bottino", "%s: quale bottino scartato vuoi? Si potrà usare due volte." % e3.nome, o)
+				if k >= 0:
+					sca_bott.erase(o[k].b.id)
+					o[k].b["ricarica"] = true
+					await dai_bottino(e3, o[k].b)
+		_:
+			var ni := nuovo_bott(c[2])
+			var e4: Eroe = await scegli_eroe("assegna", "A chi va: %s?" % nome_bott(ni), eroi, {"testo": testo_bott(ni), "b": ni})
+			if e4: await dai_bottino(e4, ni)
+	fase = "addestramento"
+	await addestra_tutti(c[3], false)
+	await recupero(false, false)
+	# il nuovo Tiranno: tipi di nemici, mazzo Incontri
+	tiranno = "nobulous" if tappa == 2 else ["goblin_queen", "volkesh", "kollossum"][rng.randi_range(0, 2)]
+	var tt: Dictionary = Dati.TIRANNI[tiranno]
+	for q in pile: pile[q] = []
+	fuori = []
+	sconfitti = []
+	for n in Dati.NEMICI:
+		if not in_scatola("u" if n.size() > 15 else ""): continue
+		for q in n[13]:
+			if n[8] in ["krelln", "mech"]: pile[n[8]].append({"id": n[0], "su": false})
+			elif n[8] in tt.tipi: pile[n[2]].append({"id": n[0], "su": false})
+			else: fuori.append(n[0])
+	for q in pile: mescola(pile[q])
+	var gen := riserva_inc.duplicate()
+	mescola(gen)
+	var nuovo := mazzo.filter(func(k): return k.begins_with("usp"))
+	for k in serve():
+		if gen.size() > 0: nuovo.append(gen.pop_front())
+	riserva_inc = gen
+	for k in tt.inc: nuovo.append(k)
+	mescola(nuovo)
+	mazzo = nuovo
+	dico("Il prossimo Tiranno è %s: servono %d Progressi." % [tt.nome, serve()])
+	await ev("tiranno", {})
+	return true
 
 func mondo() -> String: return cfg.get("mondo", "base")
 ## un nemico, un bottino o un Incontro fa parte della scatola in gioco?
@@ -195,7 +280,7 @@ func scegli_eroe(chiave: String, titolo: String, quali: Array, x := {}) -> Eroe:
 # ------------------------------------------------------------------ Avventura
 func gioca() -> void:
 	if registro.size() > 0 and not replay: rilettura = true
-	dico("Comincia l'Avventura contro %s." % Dati.TIRANNI[tiranno].nome)
+	dico(("Comincia la Campagna: il primo Tiranno è %s." if campagna() else "Comincia l'Avventura contro %s.") % Dati.TIRANNI[tiranno].nome)
 	var livello: int = cfg.get("livello", 0)
 	fase = "preparazione"
 	if livello < 2:
@@ -223,14 +308,14 @@ func _giornata() -> void:
 					b.hp -= 1
 					if b.hp <= 0: butta(e, b)
 	await ev("giorno", {})
-	dico("Giorno %d. Progressi %d su %d." % [giorno, progressi, Dati.TIRANNI[tiranno].prog])
+	dico("Giorno %d. Progressi %d su %d." % [giorno, progressi, serve()])
 	var rec := true
 	# affrontare il Tiranno?
-	if progressi >= Dati.TIRANNI[tiranno].prog:
-		var ultimo: bool = giorno >= Dati.TIRANNI[tiranno].giorni
+	if progressi >= serve():
+		var ultimo: bool = giorno >= giorni_max()
 		var k := 0
 		if not ultimo:
-			k = await scegli(-1, "tiranno", "Avete abbastanza Progressi: affrontate %s?" % Dati.TIRANNI[tiranno].nome, [{"testo": "Sì, è il momento!"}, {"testo": "No, un altro Incontro per rinforzarci"}], {"testo": "Restano %d giorni." % (Dati.TIRANNI[tiranno].giorni - giorno)})
+			k = await scegli(-1, "tiranno", "Avete abbastanza Progressi: affrontate %s?" % Dati.TIRANNI[tiranno].nome, [{"testo": "Sì, è il momento!"}, {"testo": "No, un altro Incontro per rinforzarci"}], {"testo": "Restano %d giorni." % (giorni_max() - giorno)})
 		if k == 0:
 			fase = "tiranno"
 			stat.tir += 1
@@ -238,8 +323,16 @@ func _giornata() -> void:
 			var inc := Incontri.new()
 			inc.p = self
 			if await inc.battaglia_tiranno():
+				if campagna() and not fermata:
+					dico("%s è sconfitt%s!" % [Dati.TIRANNI[tiranno].nome, Dati.fine_o(tiranno)])
+					if await _prossima_tappa():
+						await _nuovo_giorno()
+						return
+					esito = "vinta"
+					dico("La Campagna è vinta: Nobulous è caduto e la strada per la Frattura è aperta.")
+					return
 				esito = "vinta"
-				dico("%s è sconfitto! Il Gruppo ha vinto." % Dati.TIRANNI[tiranno].nome)
+				dico("%s è sconfitt%s! Il Gruppo ha vinto." % [Dati.TIRANNI[tiranno].nome, Dati.fine_o(tiranno)])
 				return
 			await recupero(false, false)
 			await _nuovo_giorno()
@@ -257,8 +350,8 @@ func _giornata() -> void:
 func _nuovo_giorno() -> void:
 	if fermata: return
 	giorno += 1
-	if giorno > Dati.TIRANNI[tiranno].giorni:
-		giorno = Dati.TIRANNI[tiranno].giorni
+	if giorno > giorni_max():
+		giorno = giorni_max()
 		esito = "persa"
 		dico("I giorni sono finiti: %s è ancora in piedi." % Dati.TIRANNI[tiranno].nome)
 
@@ -354,7 +447,11 @@ func usa_bottino(e: Eroe, b: Dictionary) -> void:
 	dico("%s usa %s." % [e.nome, nome_bott(b)], e.id)
 	if b.usi > 0:
 		b.usi -= 1
-		if b.usi <= 0: butta(e, b)
+		if b.usi <= 0 and b.get("ricarica", false):
+			b.erase("ricarica")
+			b.usi = Dati.BOTTINI[b.id][2]
+			dico("Il lavoro di Junkette: %s è come nuovo." % nome_bott(b), e.id)
+		elif b.usi <= 0: butta(e, b)
 
 func dai_bottino(e: Eroe, b: Dictionary) -> void:
 	e.bottini.append(b)

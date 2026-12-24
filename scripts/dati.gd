@@ -131,7 +131,7 @@ const GEARLOC := {
 	16: ["Amplificatore", ["fuoco 2", "fuoco 2", "fuoco 3", "fuoco 3", "fuoco 4", "fuoco 4"], [], "cons"]}},
 "dusterg": {"nome": "Duster", "ruolo": "Sorella dei lupi", "set": "u", "forma": "m", "st": {"hp": 3, "des": 3, "att": 2, "dif": 1}, "ini": [3, 3, 4, 5, 5, 6], "col": "c81e64", "a": 4, "l": 2, "diff": 1,
 	"motto": "Resta solo da capire se il colpo mortale lo do io o Nightshade.",
-	"innata": ["Abitante dell'ombra", "Può schierarsi in qualunque posizione. Combatte con la lupa Nightshade."],
+	"innata": ["Abitante dell'ombra", "Può schierarsi in qualunque posizione. Quando è ferita la lupa Nightshade balza in battaglia."],
 	"innata1": ["Tessitrice d'ombre", "A inizio battaglia può diventare Intoccabile."],
 	"prof": {"Assassina": ["ee2a2e", [1, 6, 7]], "Sopravvissuta": ["8a4fa8", [2, 3]], "Inventrice": ["f79a1e", [5, 9, 10, 11]], "Sorella dei lupi": ["4cc6e0", [13, 14, 15, 12, 16]], "Consumabili": ["f5ea14", [4, 8]]},
 	"bp": {1: ["Istinto del branco", "Duster o Nightshade si sposta accanto all'altra. Duster può cambiare bersaglio."], 2: ["Pugnalata alle spalle", "2 Danni a un nemico adiacente sia a Duster sia a Nightshade."], 3: ["Al lupo, al lupo", "2 Danni Puri a Duster, che diventa Intoccabile."], 4: ["Scoperta fortunata", "Prende un dado Consumabile a scelta."]},
@@ -537,3 +537,29 @@ const FURIA := [
 
 static func nome_ab(a: Array) -> String:
 	return str(ABILITA[a[0]][0]).replace("#", str(a[1]))
+
+# ------------------------------------------------------------------ Campagna di Undertow: tre Tiranni, 18 giorni
+const CAMPAGNA_PROG := [5, 3, 4]
+const CAMPAGNA_GIORNI := 18
+const DADO_TIRANNO := {"barnacle": "occhio", "goblin_queen": "corona", "kollossum": "cervello", "volkesh": "artiglio"}
+const EPILOGHI := {
+"barnacle": "Barnacle si trascina verso le caverne che ha difeso così a lungo, poi l'acqua lo inghiotte. All'ingresso trovate casse di libri, asciutti e ordinati: sono testi dell'Accademia dei Gearloc. I Krelln leggevano, e imparavano. Nessuno se l'era mai chiesto.",
+"goblin_queen": "La Regina ride fino all'ultimo. «Troppo tardi: la vostra gente ha già acceso la miccia. Esperimenti nell'ombra, e ora marcisce tutto.» Poi chiude gli occhi, ancora sorridendo.",
+"kollossum": "Il barattolo va in pezzi e il liquido si perde tra le radici. Le scimmie scendono dagli alberi, confuse, come svegliate da un sogno. In fondo ai loro occhi, però, resta accesa una piccola luce.",
+"volkesh": "Il fuoco della dragonessa si rivolta contro di lei. I coboldi giurano che voleva solo riportare il mondo a com'era prima degli esperimenti del Consiglio. Il confine tra giusto e sbagliato non è mai stato così sottile.",
+"nobulous": "Nobulous ha speso secoli per non morire mai, e giace rotto su una roccia. Da una grotta esce una figura: «Finalmente ci incontriamo. Sono Mirawatt.» Dai suoi racconti capite che cosa ha spezzato Daelore, e che cosa resta da fare."}
+# [titolo, storia, bottino ("" nessuno, "scarti", "tesoro"), Addestramenti, dado del Tiranno, effetto persistente]
+const CARTE_CAMPAGNA := [
+["Messaggio misterioso", "Un biglietto inchiodato a un albero: «Ho quello che vi serve. Portate Nobulous alla Frattura.» Sul retro, una mappa degli accampamenti nemici.", "mappazona", 1, true, ""],
+["La furia di Vol'Kesh", "Un edificio di ferro fuso come cera. Dentro, sotto la cenere, qualcuno nascondeva cose di valore.", "tesoro", 1, false, ""],
+["Tombe senza nome", "Un campo di sepolture frettolose. Ve ne andate in silenzio, con una promessa: mai più.", "", 3, false, "tenacia"],
+["Chiuso per fallimento", "Una fabbrica di mech abbandonata. Alle pareti, tute da lavoro a misura di Gearloc.", "tuta", 1, true, ""],
+["Una sola mente", "Scimmie identiche dondolano in un recinto elettrico. In una capanna, fogli e fogli di appunti sul loro sistema nervoso.", "appunti", 1, true, ""],
+["Nobulous se la svigna", "Un suo mech ha provato a portarsi via il corpo del Tiranno. L'esplosivo che trasportava non è scoppiato: ora è vostro.", "bombarotta", 2, true, ""],
+["Salvezza a pezzi", "Un drone lascia cadere una cassa dal cielo. Dentro c'è una macchina del Consiglio, ammaccata ma utile.", "proto05", 1, true, ""],
+["Il prototipo di Gasket", "Quello che sembrava un masso è una tuta di ottone corroso, costruita da una certa M.H. Dentro c'è un diario: parla dei laboratori.", "diario", 1, false, ""],
+["Trattare coi Mohlnor", "Un villaggio di baracche sugli alberi, sempre in fuga da qualcuno. In cambio del vostro silenzio vi danno una mano.", "soffiata", 1, true, ""],
+["La baracca di Junkette", "Una Gearloc scappata dalla fabbrica dei mech fa miracoli coi rottami. Vi rimette in sesto quello che avevate buttato.", "scarti", 1, true, ""]]
+
+const FEMMINE := ["goblin_queen", "goblin_qguard", "minikin_monkey", "manticore", "volkesh", "nightshade"]
+static func fine_o(idn: String) -> String: return "a" if idn in FEMMINE else "o"

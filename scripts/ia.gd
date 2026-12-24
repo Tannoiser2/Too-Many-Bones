@@ -126,6 +126,7 @@ static func copia(b: Battaglia, sm: int) -> Battaglia:
 	q.cfg["posti"] = p1.cfg.posti.map(func(_z): return "ia")
 	q.rng.seed = sm
 	q.tiranno = p1.tiranno
+	q.tappa = p1.tappa
 	q.giorno = p1.giorno
 	q.progressi = p1.progressi
 	q.pile = p1.pile.duplicate(true)
@@ -382,7 +383,8 @@ func voto(r: Dictionary, o: Dictionary, k: int) -> float:
 		"incontro": return _incontro(r, o)
 		"recupero": return _recupero(e, o, r.x)
 		"tiranno":
-			var margine: int = Dati.TIRANNI[p.tiranno].giorni - p.giorno
+			var margine: int = p.giorni_max() - p.giorno
+			if p.campagna() and p.tappa < 2: return 1.0 if k == 0 else 0.0
 			return (1.0 if margine <= par.get("margine", 1) else -1.0) if k == 0 else 0.0
 		"sposta":
 			var v2 := 0.0

@@ -180,7 +180,7 @@ func _zona(g: Gioco, z: String) -> Rect2:
 	match z:
 		"plancia": return Rect2(g.plancia.position, g.plancia.size)
 		"scena": return Rect2(8, 66, g.LW - 16, g.size.y - 74)
-		"testa": return Rect2(0, 0, 244 + 36 * Dati.TIRANNI[g.p.tiranno].prog, 60)
+		"testa": return Rect2(0, 0, 244 + 36 * g.p.serve(), 60)
 		"bottini": return Rect2(g.bottini.position, g.bottini.size)
 		"gruppo": return Rect2(g.gruppo.position, g.gruppo.size)
 		"cronaca": return Rect2(g.cronaca.position, g.cronaca.size)

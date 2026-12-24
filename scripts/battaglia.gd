@@ -987,7 +987,7 @@ func _abbattuto(u: Unita, da: Unita) -> void:
 		if da and da.e and u.nome == "Effigie del Re Goblin": x["effigie_di"] = da.e.i
 		return
 	if u.lato == "g":
-		p.dico("%s è sconfitto." % u.nome)
+		p.dico("%s è sconfitt%s." % [u.nome, Dati.fine_o(u.b.get("id", ""))])
 		await ev("ko", {"u": u})
 		return
 	if da and da.e:
@@ -997,7 +997,7 @@ func _abbattuto(u: Unita, da: Unita) -> void:
 		if not c.is_empty() and u.b.has("tipo"):
 			if c.get("tipo", "") == "": c["tipo"] = u.b.tipo
 			if c.tipo == u.b.tipo: c["conta"] = c.get("conta", 0) + 1
-	p.dico("%s è sconfitto!" % u.nome)
+	p.dico("%s è sconfitt%s!" % [u.nome, Dati.fine_o(u.b.get("id", ""))])
 	await ev("ko", {"u": u})
 	if u.b.is_empty(): return
 	if u.b.has("ab") and u.b.ab.any(func(a): return a[0] == "tesoro") and not x.get("niente_tesoro", false) and dadi_bott.size() < 1: dadi_bott.append(u.pos)
