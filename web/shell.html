@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d5a68">
+<title>Too Many Bones</title>
+<link rel="icon" href="img/copertina.webp">
+<style>
+@font-face { font-family: 'Almendra'; src: url('font/almendra.ttf'); }
+@font-face { font-family: 'Electrolize'; src: url('font/electrolize.ttf'); }
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { color: #f3e6c4; background: #0d5a68; overflow: hidden; touch-action: none; font-family: 'Electrolize', sans-serif; }
+#canvas { display: block; width: 100vw; height: 100vh; }
+#canvas:focus { outline: none; }
+#avvio { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  background: #0d5a68 url('img/ui/pelle.webp') 0 0 / 520px; z-index: 10; text-align: center; padding: 20px; }
+#avvio img.logo { width: min(620px, 86vw); max-height: 48vh; object-fit: contain; }
+#avvio p { font-size: 22px; margin: 0; max-width: 880px; }
+#avvio button { font-family: 'Almendra', sans-serif; font-size: 34px; color: #fff3cf; background: #a8701a; border: 3px solid #f0b93a; box-shadow: 0 6px 16px #0008;
+  border-radius: 8px; padding: 12px 48px; cursor: pointer; }
+#stato { font-size: 22px; min-height: 30px; }
+#stato progress { width: 360px; height: 18px; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas">Il tuo browser non supporta i canvas.</canvas>
+<div id="avvio">
+  <img class="logo" src="img/ui/logo_targa.webp" alt="Too Many Bones">
+  <p>Quattro Gearloc testardi, un sacco di dadi e un Tiranno da mettere a posto.<br>Scegliete la strada, crescete a ogni Incontro e non lasciatevi le ossa.</p>
+  <button id="apri">Gioca</button>
+  <div id="stato"></div>
+</div>
+<div id="versione" style="position:fixed;right:8px;bottom:4px;color:#0a3a44;font-size:12px;z-index:11">versione __VERSIONE__</div>
+<script src="js/vendor/qrcode.js"></script>
+<script type="module">import './js/ponte.js?v=__VERSIONE__';</script>
+<script src="$GODOT_URL?v=__VERSIONE__"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const VERSIONE = '__VERSIONE__';
+GODOT_CONFIG.mainPack = (GODOT_CONFIG.mainPack || 'index.pck') + '?v=' + VERSIONE;
+const engine = new Engine(GODOT_CONFIG);
+const stato = document.getElementById('stato');
+let partito = false;
+async function parti() {
+  if (partito) return;
+  partito = true;
+  try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) { /* ok */ }
+  const d = document.documentElement;
+  try { await (d.requestFullscreen || d.webkitRequestFullscreen)?.call(d); } catch (e) { /* ok */ }
+  const missing = Engine.getMissingFeatures({ threads: false });
+  if (missing.length) { stato.textContent = 'Questo browser non riesce ad aprire il gioco: ' + missing.join(', '); return; }
+  stato.innerHTML = 'Lucido i dadi... <progress id="pr"></progress>';
+  const pr = document.getElementById('pr');
+  try {
+    await engine.startGame({ onProgress(cur, tot) { if (cur > 0 && tot > 0) { pr.value = cur; pr.max = tot; } } });
+    document.getElementById('avvio').remove();
+  } catch (e) { console.error(e); stato.textContent = 'Errore: ' + (e?.message || e); }
+}
+const q = new URLSearchParams(location.search);
+if (q.has('s')) {
+  document.querySelector('#avvio p').innerHTML = 'Partita online, stanza <b>' + q.get('s').toUpperCase().replace(/[^A-Z]/g, '') + '</b>.<br>Vedrai il tappeto e muoverai il tuo Gearloc da questo schermo.';
+  document.getElementById('apri').textContent = 'Entra nella partita';
+}
+document.getElementById('apri').addEventListener('click', parti);
+if (q.has('auto')) parti();
+</script>
+</body>
+</html>
